@@ -1,0 +1,32 @@
+# Gradle & Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration & signing secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Packaged binaries
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# OS & Python cache
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+*.pyo

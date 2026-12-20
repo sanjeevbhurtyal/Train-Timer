@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brisbane Trains</string>
+    <string name="widget_name">Brisbane Train Times</string>
+    <string name="widget_description">Live &amp; scheduled Brisbane train departures and minutes to next train by line.</string>
+    <string name="config_title">Configure Train Widget</string>
+    <string name="search_stations_hint">Search Brisbane stations…</string>
+    <string name="no_departures">No upcoming trains in the next 10 hours</string>
+    <string name="next_by_line">NEXT BY LINE</string>
+    <string name="upcoming_departures">UPCOMING DEPARTURES</string>
+    <string name="pin_widget">Add Widget</string>
+    <string name="save_widget">Save Widget</string>
+    <string name="all_lines">All Lines</string>
+    <string name="show_line_summary">Show “Next by line” summary on widget</string>
+    <string name="filter_lines_label">Filter lines (leave empty for all lines)</string>
+    <string name="refresh">Refresh</string>
+</resources>
