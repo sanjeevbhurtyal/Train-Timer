@@ -2,12 +2,18 @@ package com.brisbane.trainwidget.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.RailLineOption
 import com.brisbane.trainwidget.data.RailRepository
 import com.brisbane.trainwidget.data.Station
@@ -17,6 +23,7 @@ import com.brisbane.trainwidget.databinding.ActivityConfigBinding
 import com.brisbane.trainwidget.widget.TrainRefreshWorker
 import com.brisbane.trainwidget.widget.TrainWidgetProvider
 import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
 class WidgetConfigActivity : AppCompatActivity() {
@@ -27,6 +34,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var allStations: List<Station> = emptyList()
     private var orderedStations: List<Station> = emptyList()
     private var selectedStationId: String = WidgetPrefs.DEFAULT_STATION_ID
+    private var selectedDestinationId: String? = null
     private val selectedLineCodes = mutableSetOf<String>()
 
     private lateinit var stationAdapter: StationPickerAdapter
@@ -50,16 +58,33 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         val existing = WidgetPrefs.getWidgetConfig(this, appWidgetId)
         selectedStationId = existing.stationId
+        selectedDestinationId = existing.destinationStationId
         selectedLineCodes.addAll(existing.selectedLineCodes)
         binding.switchShowSummary.isChecked = existing.showLineSummary
 
         stationAdapter = StationPickerAdapter(selectedStationId) { station ->
             selectedStationId = station.id
+            if (selectedDestinationId == station.id) selectedDestinationId = null
             stationAdapter.setSelected(station.id)
-            binding.tvSelectedStation.text = "Station: ${station.name}"
+            updateStationLabels()
         }
         binding.rvStations.layoutManager = LinearLayoutManager(this)
         binding.rvStations.adapter = stationAdapter
+
+        binding.btnConfigDestination.setOnClickListener { showDestinationDialog() }
+        binding.btnConfigClearDest.setOnClickListener {
+            selectedDestinationId = null
+            updateStationLabels()
+        }
+        binding.btnConfigReverse.setOnClickListener {
+            val dest = selectedDestinationId ?: return@setOnClickListener
+            if (dest != selectedStationId) {
+                selectedDestinationId = selectedStationId
+                selectedStationId = dest
+                stationAdapter.setSelected(selectedStationId)
+                updateStationLabels()
+            }
+        }
 
         binding.etSearchStation.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -80,8 +105,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             allStations = meta.stations
             orderedStations = MainActivity.sortWithPopularFirst(allStations)
             stationAdapter.submitList(orderedStations)
-            val currentName = meta.stationById[selectedStationId]?.name ?: "Central"
-            binding.tvSelectedStation.text = "Station: $currentName"
+            updateStationLabels()
 
             val lines = meta.routes
                 .distinctBy { it.lineCode }
@@ -107,12 +131,91 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateStationLabels() {
+        val byId = allStations.associateBy { it.id }
+        val originName = byId[selectedStationId]?.name ?: "Central"
+        binding.tvSelectedStation.text = "From: $originName"
+
+        val destName = selectedDestinationId?.let { byId[it]?.name }
+        if (destName != null) {
+            binding.tvSelectedDestination.text = destName
+            binding.tvSelectedDestination.setTextColor(Color.parseColor("#F8FAFC"))
+            binding.btnConfigReverse.visibility = View.VISIBLE
+            binding.btnConfigClearDest.visibility = View.VISIBLE
+        } else {
+            binding.tvSelectedDestination.text = getString(R.string.select_destination)
+            binding.tvSelectedDestination.setTextColor(Color.parseColor("#94A3B8"))
+            binding.btnConfigReverse.visibility = View.GONE
+            binding.btnConfigClearDest.visibility = View.GONE
+        }
+    }
+
+    private fun showDestinationDialog() {
+        if (allStations.isEmpty()) return
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), 0)
+        }
+        val search = EditText(this).apply {
+            hint = getString(R.string.search_stations_hint)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setHintTextColor(Color.parseColor("#64748B"))
+        }
+        val listView = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@WidgetConfigActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (360 * density).toInt(),
+            )
+        }
+        container.addView(search)
+        container.addView(listView)
+
+        val candidates = allStations.filter { it.id != selectedStationId }
+        val ordered = MainActivity.sortWithPopularFirst(candidates)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.pick_destination_title))
+            .setView(container)
+            .setNeutralButton("Any destination") { _, _ ->
+                selectedDestinationId = null
+                updateStationLabels()
+            }
+            .setNegativeButton("Close", null)
+            .create()
+
+        val pickerAdapter = StationPickerAdapter(selectedDestinationId.orEmpty()) { station ->
+            selectedDestinationId = station.id
+            dialog.dismiss()
+            updateStationLabels()
+        }
+        pickerAdapter.submitList(ordered)
+        listView.adapter = pickerAdapter
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString()?.trim().orEmpty().lowercase()
+                pickerAdapter.submitList(
+                    if (q.isEmpty()) ordered
+                    else candidates.filter { it.name.lowercase().contains(q) }
+                )
+            }
+        })
+
+        dialog.show()
+    }
+
     private fun saveAndFinish() {
         val config = WidgetConfig(
             appWidgetId = appWidgetId,
             stationId = selectedStationId,
+            destinationStationId = selectedDestinationId?.takeIf { it != selectedStationId },
             selectedLineCodes = selectedLineCodes.toSet(),
             showLineSummary = binding.switchShowSummary.isChecked,
+            linePage = 0,
         )
         WidgetPrefs.saveWidgetConfig(this, config)
         WidgetPrefs.setDefaultStationId(this, selectedStationId)

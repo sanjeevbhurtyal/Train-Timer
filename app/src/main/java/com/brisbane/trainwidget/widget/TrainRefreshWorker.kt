@@ -42,6 +42,7 @@ class TrainRefreshWorker(
                 val config = WidgetPrefs.getWidgetConfig(applicationContext, id)
                 val board = repo.getStationBoard(
                     stationId = config.stationId,
+                    destinationStationId = config.destinationStationId,
                     selectedLineCodes = config.selectedLineCodes,
                     forceRefreshRt = forceRt && idx == 0,
                     allowNetwork = true,

@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var currentStationId: String = WidgetPrefs.DEFAULT_STATION_ID
+    private var destinationStationId: String? = null
     private var selectedLineFilter: String? = null
     private var allStations: List<Station> = emptyList()
 
@@ -58,6 +59,10 @@ class MainActivity : AppCompatActivity() {
 
         currentStationId = intent.getStringExtra(EXTRA_STATION_ID)
             ?: WidgetPrefs.getDefaultStationId(this)
+        destinationStationId = intent.getStringExtra(EXTRA_DEST_STATION_ID)
+            ?.takeIf { it.isNotEmpty() && it != currentStationId }
+        selectedLineFilter = intent.getStringExtra(EXTRA_LINE_CODE)
+            ?.takeIf { it.isNotEmpty() }
 
         binding.rvDepartures.layoutManager = LinearLayoutManager(this)
         binding.rvDepartures.adapter = adapter
@@ -68,7 +73,21 @@ class MainActivity : AppCompatActivity() {
             loadBoard(forceRefreshRt = true, silent = false)
         }
 
-        binding.stationHeaderButton.setOnClickListener { showStationPickerDialog() }
+        binding.stationHeaderButton.setOnClickListener { showStationPickerDialog(forDestination = false) }
+        binding.btnMainDestination.setOnClickListener { showStationPickerDialog(forDestination = true) }
+        binding.btnMainReverse.setOnClickListener {
+            val dest = destinationStationId ?: return@setOnClickListener
+            if (dest != currentStationId) {
+                destinationStationId = currentStationId
+                currentStationId = dest
+                selectedLineFilter = null
+                loadBoard(forceRefreshRt = false, silent = false)
+            }
+        }
+        binding.btnMainClearDest.setOnClickListener {
+            destinationStationId = null
+            loadBoard(forceRefreshRt = false, silent = true)
+        }
         binding.btnClearLineFilter.setOnClickListener {
             selectedLineFilter = null
             loadBoard(forceRefreshRt = false, silent = true)
@@ -84,9 +103,12 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val stationExtra = intent.getStringExtra(EXTRA_STATION_ID)
-        if (!stationExtra.isNullOrEmpty() && stationExtra != currentStationId) {
+        val destExtra = intent.getStringExtra(EXTRA_DEST_STATION_ID)
+        val lineExtra = intent.getStringExtra(EXTRA_LINE_CODE)
+        if (!stationExtra.isNullOrEmpty()) {
             currentStationId = stationExtra
-            selectedLineFilter = null
+            destinationStationId = destExtra?.takeIf { it.isNotEmpty() && it != currentStationId }
+            selectedLineFilter = lineExtra?.takeIf { it.isNotEmpty() }
             loadBoard(forceRefreshRt = false, silent = false)
         }
     }
@@ -110,6 +132,7 @@ class MainActivity : AppCompatActivity() {
             if (!silent) {
                 val quick = repo.getStationBoard(
                     stationId = currentStationId,
+                    destinationStationId = destinationStationId,
                     selectedLineCodes = selectedLineFilter?.let { setOf(it) } ?: emptySet(),
                     allowNetwork = false,
                 )
@@ -117,6 +140,7 @@ class MainActivity : AppCompatActivity() {
             }
             val board = repo.getStationBoard(
                 stationId = currentStationId,
+                destinationStationId = destinationStationId,
                 selectedLineCodes = selectedLineFilter?.let { setOf(it) } ?: emptySet(),
                 forceRefreshRt = forceRefreshRt,
                 allowNetwork = true,
@@ -139,14 +163,31 @@ class MainActivity : AppCompatActivity() {
             if (board.isLiveFeed) Color.parseColor("#4ADE80") else Color.parseColor("#FBBF24")
         )
 
+        val dest = board.destinationStation
+        if (dest != null) {
+            binding.tvMainDestination.text = dest.name
+            binding.tvMainDestination.setTextColor(Color.parseColor("#F8FAFC"))
+            binding.tvMainDestPrefix.setTextColor(Color.parseColor("#FFC425"))
+            binding.btnMainReverse.visibility = View.VISIBLE
+            binding.btnMainClearDest.visibility = View.VISIBLE
+        } else {
+            binding.tvMainDestination.text = getString(R.string.select_destination)
+            binding.tvMainDestination.setTextColor(Color.parseColor("#94A3B8"))
+            binding.tvMainDestPrefix.setTextColor(Color.parseColor("#64748B"))
+            binding.btnMainReverse.visibility = View.GONE
+            binding.btnMainClearDest.visibility = View.GONE
+        }
+
         val filterActive = selectedLineFilter != null
         binding.btnClearLineFilter.visibility = if (filterActive) View.VISIBLE else View.GONE
-        binding.tvDeparturesHeading.text = if (filterActive) {
-            val lineName = board.availableLines.firstOrNull { it.lineCode == selectedLineFilter }?.lineName
-                ?: selectedLineFilter
-            "UPCOMING • ${lineName?.uppercase()}"
-        } else {
-            getString(R.string.upcoming_departures)
+        binding.tvDeparturesHeading.text = when {
+            filterActive -> {
+                val lineName = board.availableLines.firstOrNull { it.lineCode == selectedLineFilter }?.lineName
+                    ?: selectedLineFilter
+                "UPCOMING • ${lineName?.uppercase()}"
+            }
+            dest != null -> "DIRECT TO ${dest.name.uppercase()}"
+            else -> getString(R.string.upcoming_departures)
         }
 
         // Render "Next by line" summary chips
@@ -157,6 +198,9 @@ class MainActivity : AppCompatActivity() {
 
         val items = board.departures.take(40)
         if (items.isEmpty()) {
+            binding.tvMainEmpty.text = getString(
+                if (dest != null) R.string.no_direct_departures else R.string.no_departures
+            )
             binding.tvMainEmpty.visibility = View.VISIBLE
             binding.rvDepartures.visibility = View.GONE
         } else {
@@ -255,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         return card
     }
 
-    private fun showStationPickerDialog() {
+    private fun showStationPickerDialog(forDestination: Boolean) {
         val density = resources.displayMetrics.density
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -276,17 +320,31 @@ class MainActivity : AppCompatActivity() {
         container.addView(search)
         container.addView(listView)
 
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Select Brisbane Station")
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(if (forDestination) getString(R.string.pick_destination_title) else "Select Brisbane Station")
             .setView(container)
             .setNegativeButton("Close", null)
-            .create()
+        if (forDestination && destinationStationId != null) {
+            builder.setNeutralButton("Any destination") { _, _ ->
+                destinationStationId = null
+                loadBoard(forceRefreshRt = false, silent = false)
+            }
+        }
+        val dialog = builder.create()
 
-        val ordered = sortWithPopularFirst(allStations)
-        val pickerAdapter = StationPickerAdapter(currentStationId) { station ->
-            currentStationId = station.id
-            selectedLineFilter = null
-            WidgetPrefs.setDefaultStationId(this, station.id)
+        val candidates = if (forDestination) allStations.filter { it.id != currentStationId } else allStations
+        val ordered = sortWithPopularFirst(candidates)
+        val initialSelected = if (forDestination) destinationStationId.orEmpty() else currentStationId
+        val pickerAdapter = StationPickerAdapter(initialSelected) { station ->
+            if (forDestination) {
+                destinationStationId = station.id
+                selectedLineFilter = null
+            } else {
+                currentStationId = station.id
+                if (destinationStationId == station.id) destinationStationId = null
+                selectedLineFilter = null
+                WidgetPrefs.setDefaultStationId(this, station.id)
+            }
             dialog.dismiss()
             loadBoard(forceRefreshRt = false, silent = false)
         }
@@ -300,7 +358,7 @@ class MainActivity : AppCompatActivity() {
                 val q = s?.toString()?.trim().orEmpty().lowercase()
                 pickerAdapter.submitList(
                     if (q.isEmpty()) ordered
-                    else allStations.filter { it.name.lowercase().contains(q) }
+                    else candidates.filter { it.name.lowercase().contains(q) }
                 )
             }
         })
@@ -325,6 +383,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_STATION_ID = "extra_station_id"
+        const val EXTRA_DEST_STATION_ID = "extra_dest_station_id"
+        const val EXTRA_LINE_CODE = "extra_line_code"
 
         val POPULAR_STATION_IDS = listOf(
             "place_censta", // Central

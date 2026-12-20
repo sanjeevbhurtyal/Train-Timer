@@ -2,16 +2,28 @@
 <resources>
     <string name="app_name">Brisbane Trains</string>
     <string name="widget_name">Brisbane Train Times</string>
-    <string name="widget_description">Live &amp; scheduled Brisbane train departures and minutes to next train by line.</string>
+    <string name="widget_description">Live &amp; scheduled Brisbane train departures with line filter and destination route picker.</string>
     <string name="config_title">Configure Train Widget</string>
     <string name="search_stations_hint">Search Brisbane stations…</string>
     <string name="no_departures">No upcoming trains in the next 10 hours</string>
+    <string name="no_direct_departures">No direct trains between these stations in the next 10 hours</string>
     <string name="next_by_line">NEXT BY LINE</string>
+    <string name="lines_filter_header">LINES</string>
+    <string name="all_lines_short">ALL</string>
     <string name="upcoming_departures">UPCOMING DEPARTURES</string>
     <string name="pin_widget">Add Widget</string>
     <string name="save_widget">Save Widget</string>
     <string name="all_lines">All Lines</string>
-    <string name="show_line_summary">Show “Next by line” summary on widget</string>
+    <string name="show_line_summary">Show selectable line list on widget</string>
     <string name="filter_lines_label">Filter lines (leave empty for all lines)</string>
     <string name="refresh">Refresh</string>
+    <string name="to_prefix">TO</string>
+    <string name="select_destination">Any destination</string>
+    <string name="pick_destination_title">Select Destination</string>
+    <string name="any_destination_option">Any destination (all services)</string>
+    <string name="reverse_direction">Reverse direction</string>
+    <string name="clear_destination">Clear destination</string>
+    <string name="prev_lines">Previous lines</string>
+    <string name="next_lines">Next lines</string>
+    <string name="destination_label">Destination (optional)</string>
 </resources>

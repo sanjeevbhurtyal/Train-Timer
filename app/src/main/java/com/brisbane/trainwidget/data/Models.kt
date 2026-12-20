@@ -119,6 +119,7 @@ data class LineNextSummary(
 
 data class StationBoard(
     val station: Station,
+    val destinationStation: Station? = null,
     val generatedEpochSec: Long,
     val isLiveFeed: Boolean,
     val feedTimestampEpochSec: Long?,
@@ -138,8 +139,10 @@ data class RailLineOption(
 data class WidgetConfig(
     val appWidgetId: Int,
     val stationId: String,
+    val destinationStationId: String? = null,
     val selectedLineCodes: Set<String>, // empty = show all lines
     val showLineSummary: Boolean = true,
+    val linePage: Int = 0,
 )
 
 data class RtStopTimeEvent(

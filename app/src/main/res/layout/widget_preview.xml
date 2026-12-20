@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_widget_card"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,15 +13,15 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_train" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="7dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -30,39 +30,69 @@
                 android:layout_height="wrap_content"
                 android:text="Central"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Brisbane Rail"
+                android:text="To Cleveland · Brisbane Rail"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_status_pill"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:paddingStart="7dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
             android:text="LIVE 10:22"
             android:textColor="@color/status_live"
-            android:textSize="9sp"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="24dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_route_pill"
+            android:gravity="center_vertical"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="TO  Cleveland ▾"
+            android:textColor="@color/text_primary"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:layout_width="26dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/bg_action_pill"
+            android:contentDescription="@null"
+            android:padding="4dp"
+            android:src="@drawable/ic_swap" />
     </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="4dp"
-        android:text="@string/next_by_line"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="3dp"
+        android:text="LINES   ALL"
         android:textColor="@color/text_tertiary"
-        android:textSize="9sp"
+        android:textSize="8.5sp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -76,7 +106,7 @@
             android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:background="@drawable/bg_chip_surface"
-            android:padding="7dp"
+            android:padding="6dp"
             android:text="FG  Ferny Grove   2m"
             android:textColor="@color/text_primary"
             android:textSize="10sp"
@@ -86,39 +116,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/bg_chip_surface"
-            android:padding="7dp"
-            android:text="BD  Airport   7m"
-            android:textColor="@color/text_primary"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="4dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_chip_surface"
-            android:padding="7dp"
+            android:background="@drawable/bg_chip_surface_selected"
+            android:padding="6dp"
             android:text="CL  Cleveland   9m"
-            android:textColor="@color/text_primary"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/bg_chip_surface"
-            android:padding="7dp"
-            android:text="CA  Caboolture   12m"
             android:textColor="@color/text_primary"
             android:textSize="10sp"
             android:textStyle="bold" />
@@ -127,41 +127,51 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="2dp"
         android:text="@string/upcoming_departures"
         android:textColor="@color/text_tertiary"
-        android:textSize="9sp"
+        android:textSize="8.5sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:text="FG   Ferny Grove · Plat 2              2 min"
-        android:textColor="@color/text_primary"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:text="BD   Airport · Plat 4                      7 min"
-        android:textColor="@color/text_primary"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:text="CL   Cleveland · Plat 3                  9 min"
         android:textColor="@color/text_primary"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:text="CL   Manly · Plat 3                       24 min"
+        android:textColor="@color/text_primary"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:text="CL   Cleveland · Plat 3                39 min"
+        android:textColor="@color/text_primary"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:text="CL   Cleveland · Plat 3                54 min"
+        android:textColor="@color/text_primary"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 
 </LinearLayout>

@@ -133,4 +133,159 @@ class GtfsScheduleEngineTest {
         val active = GtfsScheduleEngine.activeServiceIndicesForDate(meta, futureMonday)
         assertEquals(setOf(1), active)
     }
+
+    @Test
+    fun keepsAllLineSummariesVisibleWhenFilteringByOneLine() {
+        val meta = sampleMeta()
+        val trips = listOf(
+            RailTrip("T_CL_1", routeIndex = 0, serviceIndex = 0, directionId = 0, headsign = "Cleveland"),
+            RailTrip("T_FG_1", routeIndex = 1, serviceIndex = 0, directionId = 1, headsign = "Ferny Grove"),
+            RailTrip("T_CL_2", routeIndex = 0, serviceIndex = 0, directionId = 0, headsign = "Cleveland"),
+        )
+        val tripIndexById = trips.withIndex().associate { (i, t) -> t.tripId to i }
+        val nowEpoch = LocalDateTime.of(2026, 12, 20, 10, 20, 0)
+            .atZone(GtfsScheduleEngine.BRISBANE_ZONE).toEpochSecond()
+        val scheduled = listOf(
+            ScheduledStop(10 * 3600 + 25 * 60, tripIndex = 0, platformIndex = 1),
+            ScheduledStop(10 * 3600 + 26 * 60, tripIndex = 1, platformIndex = 2),
+            ScheduledStop(10 * 3600 + 40 * 60, tripIndex = 2, platformIndex = 1),
+        )
+
+        val board = GtfsScheduleEngine.buildStationBoard(
+            station = meta.stations.first(),
+            stationIndex = 0,
+            meta = meta,
+            trips = trips,
+            tripIndexById = tripIndexById,
+            scheduledStops = scheduled,
+            rtFeed = null,
+            nowEpochSec = nowEpoch,
+            selectedLineCodes = setOf("FG"),
+        )
+
+        // Departures are filtered to FG only
+        assertEquals(1, board.departures.size)
+        assertEquals("FG", board.departures[0].lineCode)
+        // Both CL and FG stay in lineSummaries so user can switch lines inside the widget
+        assertEquals(setOf("CL", "FG"), board.lineSummaries.map { it.lineCode }.toSet())
+    }
+
+    @Test
+    fun filtersServicesBetweenOriginAndDestinationIncludingTerminusAndReverse() {
+        val central = Station("place_censta", "Central", "Central station", -27.466, 153.026)
+        val milton = Station("place_milsta", "Milton", "Milton station", -27.468, 153.005)
+        val cleveland = Station("place_clesta", "Cleveland", "Cleveland station", -27.526, 153.258)
+        val stations = listOf(central, milton, cleveland)
+        val platforms = mapOf(
+            "600018" to PlatformInfo(0, "1"),
+            "600020" to PlatformInfo(1, "1"),
+            "600030" to PlatformInfo(2, "1"),
+        )
+        val routes = listOf(
+            RailRoute("BRCL-5", "BRCL", "CL", "Cleveland", "Brisbane City - Cleveland", "#4778B2", "#FFFFFF"),
+            RailRoute("IPBR-5", "IPBR", "BR", "City", "Ipswich - Brisbane City", "#666666", "#FFFFFF"),
+            RailRoute("BRFG-5", "BRFG", "FG", "Ferny Grove", "Brisbane City - Ferny Grove", "#D53E45", "#FFFFFF"),
+        )
+        val services = listOf(
+            ServiceCalendar("SUN", 1 shl 6, "20261201", "20261231", emptySet(), emptySet()),
+        )
+        val meta = RailMetadata(
+            generatedAt = "2026-12-20T10:00:00+10:00",
+            feedVersion = "test",
+            minDate = "20261201",
+            maxDate = "20261231",
+            stations = stations,
+            platforms = platforms,
+            platformCodes = listOf("", "1"),
+            routes = routes,
+            services = services,
+            fallbackTemplates = mapOf("sunday" to listOf("SUN")),
+        )
+        val trips = listOf(
+            // Intermediate stop: Central 10:25 -> Milton 10:30 (matches Central->Milton)
+            RailTrip("T_CEN_MIL_OUT", routeIndex = 0, serviceIndex = 0, directionId = 0, headsign = "Ipswich"),
+            // Reverse direction: Milton 10:22 -> Central 10:27 (should NOT match Central->Milton!)
+            RailTrip("T_MIL_CEN_IN", routeIndex = 1, serviceIndex = 0, directionId = 1, headsign = "Caboolture"),
+            // Terminus headsign: Central 10:35 -> Cleveland (no pickup stop in Cleveland bin)
+            RailTrip("T_CEN_CLE_TERM", routeIndex = 0, serviceIndex = 0, directionId = 0, headsign = "Cleveland"),
+            // Unrelated trip going Central -> Ferny Grove
+            RailTrip("T_CEN_FG", routeIndex = 2, serviceIndex = 0, directionId = 0, headsign = "Ferny Grove"),
+        )
+        val tripIndexById = trips.withIndex().associate { (i, t) -> t.tripId to i }
+        val nowEpoch = LocalDateTime.of(2026, 12, 20, 10, 20, 0)
+            .atZone(GtfsScheduleEngine.BRISBANE_ZONE).toEpochSecond()
+
+        val centralStops = listOf(
+            ScheduledStop(10 * 3600 + 25 * 60, tripIndex = 0, platformIndex = 1),
+            ScheduledStop(10 * 3600 + 27 * 60, tripIndex = 1, platformIndex = 1),
+            ScheduledStop(10 * 3600 + 35 * 60, tripIndex = 2, platformIndex = 1),
+            ScheduledStop(10 * 3600 + 30 * 60, tripIndex = 3, platformIndex = 1),
+        )
+        val miltonStops = listOf(
+            ScheduledStop(10 * 3600 + 30 * 60, tripIndex = 0, platformIndex = 1), // after Central 10:25
+            ScheduledStop(10 * 3600 + 22 * 60, tripIndex = 1, platformIndex = 1), // before Central 10:27
+        )
+
+        // Central -> Milton
+        val cenToMil = GtfsScheduleEngine.buildStationBoard(
+            station = central,
+            stationIndex = 0,
+            meta = meta,
+            trips = trips,
+            tripIndexById = tripIndexById,
+            scheduledStops = centralStops,
+            rtFeed = null,
+            nowEpochSec = nowEpoch,
+            destinationStation = milton,
+            destinationStationIndex = 1,
+            destinationStops = miltonStops,
+        )
+        assertEquals(listOf("T_CEN_MIL_OUT"), cenToMil.departures.map { it.tripId })
+        assertEquals("Milton", cenToMil.destinationStation?.name)
+
+        // Reversed: Milton -> Central
+        val milToCen = GtfsScheduleEngine.buildStationBoard(
+            station = milton,
+            stationIndex = 1,
+            meta = meta,
+            trips = trips,
+            tripIndexById = tripIndexById,
+            scheduledStops = miltonStops,
+            rtFeed = null,
+            nowEpochSec = nowEpoch,
+            destinationStation = central,
+            destinationStationIndex = 0,
+            destinationStops = centralStops,
+        )
+        assertEquals(listOf("T_MIL_CEN_IN"), milToCen.departures.map { it.tripId })
+
+        // Terminus destination match via headsign (empty destinationStops simulating skipped pickup_type=1)
+        val cenToCle = GtfsScheduleEngine.buildStationBoard(
+            station = central,
+            stationIndex = 0,
+            meta = meta,
+            trips = trips,
+            tripIndexById = tripIndexById,
+            scheduledStops = centralStops,
+            rtFeed = null,
+            nowEpochSec = nowEpoch,
+            destinationStation = cleveland,
+            destinationStationIndex = 2,
+            destinationStops = emptyList(),
+        )
+        assertEquals(listOf("T_CEN_CLE_TERM"), cenToCle.departures.map { it.tripId })
+    }
+
+    @Test
+    fun widgetAlwaysShowsAtLeastFourDeparturesAndClampsLinePages() {
+        assertEquals(4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(160))
+        assertEquals(4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(240))
+        assertEquals(5, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(330))
+        assertEquals(6, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(400))
+
+        assertEquals(0 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, -1))
+        assertEquals(2 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, 2))
+        assertEquals(3 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, 99))
+        assertEquals(0 to 1, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(0, 4, 3))
+    }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chipRoot"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:layout_marginEnd="4dp"
@@ -7,14 +8,14 @@
     android:background="@drawable/bg_chip_surface"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="6dp"
-    android:paddingTop="4dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="4dp">
+    android:paddingStart="5dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="7dp"
+    android:paddingBottom="3dp">
 
     <FrameLayout
-        android:layout_width="24dp"
-        android:layout_height="18dp">
+        android:layout_width="22dp"
+        android:layout_height="16dp">
 
         <ImageView
             android:id="@+id/ivChipDot"
@@ -30,7 +31,7 @@
             android:gravity="center"
             android:text="FG"
             android:textColor="@color/white"
-            android:textSize="9sp"
+            android:textSize="8.5sp"
             android:textStyle="bold" />
     </FrameLayout>
 
@@ -38,14 +39,14 @@
         android:id="@+id/tvChipLineName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:layout_marginEnd="4dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="3dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Ferny Grove"
         android:textColor="@color/text_primary"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         android:textStyle="bold" />
 
     <TextView
@@ -54,7 +55,7 @@
         android:layout_height="wrap_content"
         android:text="4m"
         android:textColor="@color/status_live"
-        android:textSize="12sp"
+        android:textSize="10.5sp"
         android:textStyle="bold" />
 
 </LinearLayout>

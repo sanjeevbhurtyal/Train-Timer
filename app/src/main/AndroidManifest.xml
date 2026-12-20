@@ -32,6 +32,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.DestinationPickerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.BrisbaneTrainWidget.Dialog" />
+
         <receiver
             android:name=".widget.TrainWidgetProvider"
             android:exported="true"
@@ -39,6 +47,10 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.brisbane.trainwidget.ACTION_REFRESH" />
+                <action android:name="com.brisbane.trainwidget.ACTION_SELECT_LINE" />
+                <action android:name="com.brisbane.trainwidget.ACTION_REVERSE_DIRECTION" />
+                <action android:name="com.brisbane.trainwidget.ACTION_CLEAR_DESTINATION" />
+                <action android:name="com.brisbane.trainwidget.ACTION_LINE_PAGE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

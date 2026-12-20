@@ -24,33 +24,44 @@ object WidgetPrefs {
     fun getWidgetConfig(context: Context, appWidgetId: Int): WidgetConfig {
         val p = prefs(context)
         val stationId = p.getString(stationKey(appWidgetId), null) ?: getDefaultStationId(context)
+        val destId = p.getString(destStationKey(appWidgetId), null)?.takeIf { it.isNotEmpty() && it != stationId }
         val lines = p.getStringSet(linesKey(appWidgetId), emptySet())?.toSet() ?: emptySet()
         val showSummary = p.getBoolean(summaryKey(appWidgetId), true)
+        val linePage = p.getInt(linePageKey(appWidgetId), 0).coerceAtLeast(0)
         return WidgetConfig(
             appWidgetId = appWidgetId,
             stationId = stationId,
+            destinationStationId = destId,
             selectedLineCodes = lines,
             showLineSummary = showSummary,
+            linePage = linePage,
         )
     }
 
     fun saveWidgetConfig(context: Context, config: WidgetConfig) {
+        val cleanDest = config.destinationStationId?.takeIf { it.isNotEmpty() && it != config.stationId }
         prefs(context).edit()
             .putString(stationKey(config.appWidgetId), config.stationId)
+            .putString(destStationKey(config.appWidgetId), cleanDest)
             .putStringSet(linesKey(config.appWidgetId), config.selectedLineCodes.toSet())
             .putBoolean(summaryKey(config.appWidgetId), config.showLineSummary)
+            .putInt(linePageKey(config.appWidgetId), config.linePage.coerceAtLeast(0))
             .apply()
     }
 
     fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
         prefs(context).edit()
             .remove(stationKey(appWidgetId))
+            .remove(destStationKey(appWidgetId))
             .remove(linesKey(appWidgetId))
             .remove(summaryKey(appWidgetId))
+            .remove(linePageKey(appWidgetId))
             .apply()
     }
 
     private fun stationKey(id: Int) = "widget_${id}_station"
+    private fun destStationKey(id: Int) = "widget_${id}_dest_station"
     private fun linesKey(id: Int) = "widget_${id}_lines"
     private fun summaryKey(id: Int) = "widget_${id}_show_summary"
+    private fun linePageKey(id: Int) = "widget_${id}_line_page"
 }

@@ -91,11 +91,29 @@ object GtfsScheduleEngine {
         selectedLineCodes: Set<String> = emptySet(),
         windowHours: Long = 10,
         statusMessage: String? = null,
+        destinationStation: Station? = null,
+        destinationStationIndex: Int? = null,
+        destinationStops: List<ScheduledStop> = emptyList(),
     ): StationBoard {
         val nowBrisbane = Instant.ofEpochSecond(nowEpochSec).atZone(BRISBANE_ZONE)
         val today = nowBrisbane.toLocalDate()
         val windowEndEpoch = nowEpochSec + windowHours * 3600L
         val graceEpoch = nowEpochSec - 30L // keep trains that just reached 0m briefly
+
+        val activeDest = destinationStation?.takeIf { it.id != station.id }
+        val activeDestIndex = if (activeDest != null) destinationStationIndex else null
+        val destDepSecByTrip: Map<Int, Int>? = if (activeDest != null && destinationStops.isNotEmpty()) {
+            HashMap<Int, Int>(destinationStops.size).apply {
+                for (ds in destinationStops) {
+                    val prev = this[ds.tripIndex]
+                    if (prev == null || ds.departureSeconds > prev) {
+                        this[ds.tripIndex] = ds.departureSeconds
+                    }
+                }
+            }
+        } else {
+            null
+        }
 
         // Index live updates affecting this station keyed by tripId
         val rtByTripId = mutableMapOf<String, Pair<RtTripUpdate, RtStopTimeUpdate>>()
@@ -136,6 +154,12 @@ object GtfsScheduleEngine {
 
                 val trip = trips.getOrNull(stop.tripIndex) ?: continue
                 if (trip.serviceIndex !in activeServices) continue
+                if (activeDest != null) {
+                    val destDepSec = destDepSecByTrip?.get(stop.tripIndex)
+                    val stopsAfterOrigin = destDepSec != null && destDepSec > stop.departureSeconds
+                    val terminatesAtDest = trip.headsign.equals(activeDest.name, ignoreCase = true)
+                    if (!stopsAfterOrigin && !terminatesAtDest) continue
+                }
                 val route = meta.routes.getOrNull(trip.routeIndex) ?: continue
 
                 availableLineMap.putIfAbsent(
@@ -226,6 +250,23 @@ object GtfsScheduleEngine {
                     ?: meta.routeIndexById[tu.routeId]?.let { meta.routes.getOrNull(it) }
                 val lineCode = route?.lineCode ?: tu.routeId.take(4).takeLast(2)
                 val lineName = route?.lineName ?: FALLBACK_LINE_NAMES[lineCode] ?: lineCode
+                val headsign = staticTrip?.headsign?.ifEmpty { lineName } ?: lineName
+                if (activeDest != null) {
+                    val matchesRtDest = activeDestIndex != null && tu.stopTimeUpdates.any { destStu ->
+                        val platInfo = meta.platforms[destStu.stopId] ?: return@any false
+                        if (platInfo.stationIndex != activeDestIndex) return@any false
+                        if (destStu.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED) return@any false
+                        val destTime = destStu.arrival?.timeEpochSec ?: destStu.departure?.timeEpochSec
+                        when {
+                            destTime != null -> destTime > depTime
+                            destStu.stopSequence != null && stu.stopSequence != null ->
+                                destStu.stopSequence > stu.stopSequence
+                            else -> false
+                        }
+                    }
+                    val terminatesAtDest = headsign.equals(activeDest.name, ignoreCase = true)
+                    if (!matchesRtDest && !terminatesAtDest) continue
+                }
                 val colorHex = route?.colorHex ?: "#1E6BB8"
                 val textColorHex = route?.textColorHex ?: "#FFFFFF"
                 val delaySec = stu.departure.delaySeconds ?: 0
@@ -244,7 +285,7 @@ object GtfsScheduleEngine {
                         lineName = lineName,
                         lineColorHex = colorHex,
                         lineTextColorHex = textColorHex,
-                        headsign = staticTrip?.headsign?.ifEmpty { lineName } ?: lineName,
+                        headsign = headsign,
                         platform = plat,
                         scheduledEpochSec = depTime - delaySec,
                         predictedEpochSec = depTime,
@@ -257,16 +298,14 @@ object GtfsScheduleEngine {
             }
         }
 
-        // Apply line filter if configured
-        val filtered = if (selectedLineCodes.isEmpty()) {
-            departures
-        } else {
-            departures.filter { it.lineCode in selectedLineCodes }
-        }.sortedWith(compareBy<Departure> { it.predictedEpochSec }.thenBy { it.lineName })
+        // Sort all destination-matched departures first so line summaries stay complete
+        // even when the user selects a single line filter in the widget or app.
+        val allSorted = departures.sortedWith(compareBy<Departure> { it.predictedEpochSec }.thenBy { it.lineName })
 
-        // Aggregate "minutes to next train by line" (non-cancelled, soonest first)
+        // Aggregate "minutes to next train by line" (non-cancelled, soonest first) across ALL lines
+        // serving this station (or origin → destination pair).
         val byLine = linkedMapOf<String, MutableList<Departure>>()
-        for (dep in filtered) {
+        for (dep in allSorted) {
             if (dep.isCancelled) continue
             val list = byLine.getOrPut(dep.lineCode) { mutableListOf() }
             if (list.size < 2) list.add(dep)
@@ -284,9 +323,17 @@ object GtfsScheduleEngine {
             )
         }.sortedBy { it.nextDeparture.predictedEpochSec }
 
+        // Apply line filter to the departures list
+        val filtered = if (selectedLineCodes.isEmpty()) {
+            allSorted
+        } else {
+            allSorted.filter { it.lineCode in selectedLineCodes }
+        }
+
         val anyLiveAtAll = rtFeed != null && rtFeed.railTripUpdates.isNotEmpty()
         return StationBoard(
             station = station,
+            destinationStation = activeDest,
             generatedEpochSec = nowEpochSec,
             isLiveFeed = anyLiveAtAll,
             feedTimestampEpochSec = rtFeed?.timestampEpochSec?.takeIf { it > 0L },

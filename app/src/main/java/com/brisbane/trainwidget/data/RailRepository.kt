@@ -58,6 +58,7 @@ class RailRepository private constructor(private val appContext: Context) {
         selectedLineCodes: Set<String> = emptySet(),
         forceRefreshRt: Boolean = false,
         allowNetwork: Boolean = true,
+        destinationStationId: String? = null,
     ): StationBoard = withContext(Dispatchers.IO) {
         val meta = getMetadata()
         val (trips, tripIndexById) = ensureTripsLoaded()
@@ -66,6 +67,11 @@ class RailRepository private constructor(private val appContext: Context) {
             ?: meta.stations.first()
         val stationIndex = meta.stationIndexById[station.id] ?: 0
         val stops = loadStationSchedule(station.id)
+        val destStation = destinationStationId
+            ?.takeIf { it.isNotEmpty() && it != station.id }
+            ?.let { meta.stationById[it] }
+        val destStationIndex = destStation?.let { meta.stationIndexById[it.id] }
+        val destStops = destStation?.let { loadStationSchedule(it.id) }.orEmpty()
         val nowEpochSec = System.currentTimeMillis() / 1000L
 
         var statusMsg: String? = null
@@ -86,6 +92,9 @@ class RailRepository private constructor(private val appContext: Context) {
             nowEpochSec = nowEpochSec,
             selectedLineCodes = selectedLineCodes,
             statusMessage = statusMsg,
+            destinationStation = destStation,
+            destinationStationIndex = destStationIndex,
+            destinationStops = destStops,
         )
     }
 
