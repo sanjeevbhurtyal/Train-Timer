@@ -335,8 +335,10 @@ class MainActivity : AppCompatActivity() {
         val candidates = if (forDestination) allStations.filter { it.id != currentStationId } else allStations
         val ordered = sortWithPopularFirst(candidates)
         val initialSelected = if (forDestination) destinationStationId.orEmpty() else currentStationId
-        val pickerAdapter = StationPickerAdapter(initialSelected) { station ->
+        val recentIds = if (forDestination) WidgetPrefs.getRecentDestinationIds(this) else emptyList()
+        val pickerAdapter = StationPickerAdapter(initialSelected, recentIds) { station ->
             if (forDestination) {
+                WidgetPrefs.rememberDestination(this, station.id)
                 destinationStationId = station.id
                 selectedLineFilter = null
             } else {
@@ -417,15 +419,22 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+internal fun List<Station>.withRecentDestinationsFirst(recentIds: List<String>): List<Station> {
+    if (recentIds.isEmpty()) return this
+    val recent = recentIds.mapNotNull { id -> firstOrNull { it.id == id } }
+    return recent + filterNot { it.id in recentIds }
+}
+
 class StationPickerAdapter(
     private var selectedStationId: String,
+    private val recentIds: List<String> = emptyList(),
     private val onSelect: (Station) -> Unit,
 ) : RecyclerView.Adapter<StationPickerAdapter.VH>() {
 
     private var items: List<Station> = emptyList()
 
     fun submitList(newItems: List<Station>) {
-        items = newItems
+        items = newItems.withRecentDestinationsFirst(recentIds)
         notifyDataSetChanged()
     }
 

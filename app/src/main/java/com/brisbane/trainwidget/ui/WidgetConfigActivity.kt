@@ -185,7 +185,9 @@ class WidgetConfigActivity : AppCompatActivity() {
             .setNegativeButton("Close", null)
             .create()
 
-        val pickerAdapter = StationPickerAdapter(selectedDestinationId.orEmpty()) { station ->
+        val recentIds = WidgetPrefs.getRecentDestinationIds(this)
+        val pickerAdapter = StationPickerAdapter(selectedDestinationId.orEmpty(), recentIds) { station ->
+            WidgetPrefs.rememberDestination(this, station.id)
             selectedDestinationId = station.id
             dialog.dismiss()
             updateStationLabels()

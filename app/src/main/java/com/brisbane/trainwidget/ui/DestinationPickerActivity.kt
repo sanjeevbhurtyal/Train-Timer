@@ -56,7 +56,8 @@ class DestinationPickerActivity : AppCompatActivity() {
         originStationId = config.stationId
         currentDestId = config.destinationStationId
 
-        adapter = StationPickerAdapter(currentDestId.orEmpty()) { station ->
+        val recentIds = WidgetPrefs.getRecentDestinationIds(this)
+        adapter = StationPickerAdapter(currentDestId.orEmpty(), recentIds) { station ->
             applyDestination(station.id)
         }
         binding.rvDestStations.layoutManager = LinearLayoutManager(this)
@@ -100,6 +101,7 @@ class DestinationPickerActivity : AppCompatActivity() {
             selectedLineCodes = if (cleanDest != current.destinationStationId) emptySet() else current.selectedLineCodes,
             linePage = 0,
         )
+        if (cleanDest != null) WidgetPrefs.rememberDestination(this, cleanDest)
         WidgetPrefs.saveWidgetConfig(this, updated)
         TrainWidgetProvider.updateSingleWidget(this, appWidgetId, forceRefresh = false)
         finish()

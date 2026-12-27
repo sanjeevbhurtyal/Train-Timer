@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 object WidgetPrefs {
     private const val PREFS_NAME = "brisbane_train_widget_prefs"
     private const val KEY_DEFAULT_STATION = "default_station_id"
+    private const val KEY_RECENT_DESTINATIONS = "recent_destination_ids"
     const val DEFAULT_STATION_ID = "place_censta" // Central station
 
     private fun prefs(context: Context): SharedPreferences =
@@ -19,6 +20,17 @@ object WidgetPrefs {
 
     fun setDefaultStationId(context: Context, stationId: String) {
         prefs(context).edit().putString(KEY_DEFAULT_STATION, stationId).apply()
+    }
+
+    fun getRecentDestinationIds(context: Context): List<String> =
+        prefs(context).getString(KEY_RECENT_DESTINATIONS, null)?.split(",").orEmpty()
+
+    internal fun updatedRecentDestinations(recent: List<String>, stationId: String): List<String> =
+        (listOf(stationId) + recent).distinct().take(3)
+
+    fun rememberDestination(context: Context, stationId: String) {
+        val recent = updatedRecentDestinations(getRecentDestinationIds(context), stationId)
+        prefs(context).edit().putString(KEY_RECENT_DESTINATIONS, recent.joinToString(",")).apply()
     }
 
     fun getWidgetConfig(context: Context, appWidgetId: Int): WidgetConfig {
