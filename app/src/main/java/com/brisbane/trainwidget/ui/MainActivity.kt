@@ -67,8 +67,8 @@ class MainActivity : AppCompatActivity() {
         binding.rvDepartures.layoutManager = LinearLayoutManager(this)
         binding.rvDepartures.adapter = adapter
 
-        binding.swipeRefresh.setColorSchemeColors(Color.parseColor("#FFC425"))
-        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(Color.parseColor("#1C2635"))
+        binding.swipeRefresh.setColorSchemeColors(getColor(R.color.eucalyptus))
+        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.bg_surface_elevated))
         binding.swipeRefresh.setOnRefreshListener {
             loadBoard(forceRefreshRt = true, silent = false)
         }
@@ -160,20 +160,20 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvMainStatus.text = statusText
         binding.tvMainStatus.setTextColor(
-            if (board.isLiveFeed) Color.parseColor("#4ADE80") else Color.parseColor("#FBBF24")
+            if (board.isLiveFeed) getColor(R.color.status_live) else getColor(R.color.status_sched)
         )
 
         val dest = board.destinationStation
         if (dest != null) {
             binding.tvMainDestination.text = dest.name
-            binding.tvMainDestination.setTextColor(Color.parseColor("#F8FAFC"))
-            binding.tvMainDestPrefix.setTextColor(Color.parseColor("#FFC425"))
+            binding.tvMainDestination.setTextColor(getColor(R.color.text_primary))
+            binding.tvMainDestPrefix.setTextColor(getColor(R.color.eucalyptus))
             binding.btnMainReverse.visibility = View.VISIBLE
             binding.btnMainClearDest.visibility = View.VISIBLE
         } else {
             binding.tvMainDestination.text = getString(R.string.select_destination)
-            binding.tvMainDestination.setTextColor(Color.parseColor("#94A3B8"))
-            binding.tvMainDestPrefix.setTextColor(Color.parseColor("#64748B"))
+            binding.tvMainDestination.setTextColor(getColor(R.color.text_secondary))
+            binding.tvMainDestPrefix.setTextColor(getColor(R.color.text_tertiary))
             binding.btnMainReverse.visibility = View.GONE
             binding.btnMainClearDest.visibility = View.GONE
         }
@@ -184,9 +184,9 @@ class MainActivity : AppCompatActivity() {
             filterActive -> {
                 val lineName = board.availableLines.firstOrNull { it.lineCode == selectedLineFilter }?.lineName
                     ?: selectedLineFilter
-                "UPCOMING • ${lineName?.uppercase()}"
+                "Upcoming · $lineName"
             }
-            dest != null -> "DIRECT TO ${dest.name.uppercase()}"
+            dest != null -> "Direct to ${dest.name}"
             else -> getString(R.string.upcoming_departures)
         }
 
@@ -219,15 +219,7 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14 * density
-                setColor(if (isSelected) Color.parseColor("#243349") else Color.parseColor("#141C27"))
-                setStroke(
-                    (if (isSelected) 2 else 1) * density.toInt().coerceAtLeast(1),
-                    if (isSelected) Color.parseColor("#FFC425") else Color.parseColor("#263244"),
-                )
-            }
+            setBackgroundResource(if (isSelected) R.drawable.bg_chip_surface_selected else R.drawable.bg_chip_surface)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -264,9 +256,8 @@ class MainActivity : AppCompatActivity() {
 
         val name = TextView(this).apply {
             text = summary.lineName
-            textSize = 12f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor("#F8FAFC"))
+            textSize = 13f
+            setTextColor(getColor(R.color.text_primary))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -286,10 +277,9 @@ class MainActivity : AppCompatActivity() {
                 nextLabel
             }
             textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(
-                if (summary.nextDeparture.minutesAway <= 2) Color.parseColor("#4ADE80")
-                else Color.parseColor("#FFC425")
+                if (summary.nextDeparture.minutesAway <= 2) getColor(R.color.status_live)
+                else getColor(R.color.eucalyptus)
             )
             setPadding(0, (4 * density).toInt(), 0, 0)
         }
@@ -307,8 +297,8 @@ class MainActivity : AppCompatActivity() {
         }
         val search = EditText(this).apply {
             hint = getString(R.string.search_stations_hint)
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_tertiary))
         }
         val listView = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)

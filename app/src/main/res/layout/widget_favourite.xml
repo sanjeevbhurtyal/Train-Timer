@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/favouriteRoute"
+    android:layout_width="0dp"
+    android:layout_height="26dp"
+    android:layout_weight="1"
+    android:layout_marginHorizontal="2dp"
+    android:background="@drawable/bg_route_pill"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingHorizontal="5dp"
+    android:textColor="@color/eucalyptus"
+    android:textSize="10sp"
+    android:fontFamily="sans-serif-medium" />

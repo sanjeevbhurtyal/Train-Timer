@@ -115,6 +115,14 @@ object GtfsScheduleEngine {
             null
         }
 
+        fun destinationUpdate(trip: RtTripUpdate, origin: RtStopTimeUpdate): RtStopTimeUpdate? {
+            if (activeDestIndex == null) return null
+            return trip.stopTimeUpdates.firstOrNull {
+                meta.platforms[it.stopId]?.stationIndex == activeDestIndex &&
+                    (it.stopSequence == null || origin.stopSequence == null || it.stopSequence > origin.stopSequence)
+            }
+        }
+
         // Index live updates affecting this station keyed by tripId
         val rtByTripId = mutableMapOf<String, Pair<RtTripUpdate, RtStopTimeUpdate>>()
         val cancelledTripIds = mutableSetOf<String>()
@@ -173,6 +181,7 @@ object GtfsScheduleEngine {
                 var isLive = false
                 var isCancelled = trip.tripId in cancelledTripIds
 
+                var destUpdate: RtStopTimeUpdate? = null
                 val rtMatch = rtByTripId[trip.tripId]
                 if (rtMatch != null) {
                     val (_, stu) = rtMatch
@@ -182,6 +191,8 @@ object GtfsScheduleEngine {
                     val nearMatch = evTime == null || kotlin.math.abs(evTime - schedEpoch) < 7200L
                     if (nearMatch) {
                         matchedRtTrips.add(trip.tripId)
+                        destUpdate = destinationUpdate(rtMatch.first, stu)
+                        if (destUpdate?.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED) continue
                         // Skip terminus arrival-only RT updates with no departure event if another stop matches
                         if (stu.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED) {
                             isCancelled = true
@@ -211,6 +222,13 @@ object GtfsScheduleEngine {
                     }
                 }
 
+                // Static assets store the platform departure, a close estimate for arrival.
+                val destSeconds = destDepSecByTrip?.get(stop.tripIndex)
+                val arrival = destUpdate?.arrival?.timeEpochSec ?: destUpdate?.departure?.timeEpochSec
+                    ?: destSeconds?.let {
+                        serviceMidnightEpoch + it + (destUpdate?.arrival?.delaySeconds ?: delaySec)
+                    }
+
                 val dedupKey = "${trip.tripId}@${schedEpoch / 60}"
                 if (!seenTripEpochs.add(dedupKey)) continue
 
@@ -230,6 +248,7 @@ object GtfsScheduleEngine {
                         minutesAway = computeMinutesAway(predictedEpoch, nowEpochSec),
                         isLive = isLive,
                         isCancelled = isCancelled,
+                        arrivalEpochSec = arrival?.takeIf { !isCancelled && it > predictedEpoch },
                     )
                 )
             }
@@ -251,21 +270,13 @@ object GtfsScheduleEngine {
                 val lineCode = route?.lineCode ?: tu.routeId.take(4).takeLast(2)
                 val lineName = route?.lineName ?: FALLBACK_LINE_NAMES[lineCode] ?: lineCode
                 val headsign = staticTrip?.headsign?.ifEmpty { lineName } ?: lineName
+                val destUpdate = destinationUpdate(tu, stu)
+                if (destUpdate?.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED) continue
+                val arrival = destUpdate?.arrival?.timeEpochSec ?: destUpdate?.departure?.timeEpochSec
                 if (activeDest != null) {
-                    val matchesRtDest = activeDestIndex != null && tu.stopTimeUpdates.any { destStu ->
-                        val platInfo = meta.platforms[destStu.stopId] ?: return@any false
-                        if (platInfo.stationIndex != activeDestIndex) return@any false
-                        if (destStu.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED) return@any false
-                        val destTime = destStu.arrival?.timeEpochSec ?: destStu.departure?.timeEpochSec
-                        when {
-                            destTime != null -> destTime > depTime
-                            destStu.stopSequence != null && stu.stopSequence != null ->
-                                destStu.stopSequence > stu.stopSequence
-                            else -> false
-                        }
-                    }
-                    val terminatesAtDest = headsign.equals(activeDest.name, ignoreCase = true)
-                    if (!matchesRtDest && !terminatesAtDest) continue
+                    val matchesRtDest = arrival?.let { it > depTime }
+                        ?: (destUpdate?.stopSequence != null && stu.stopSequence != null)
+                    if (!matchesRtDest && !headsign.equals(activeDest.name, ignoreCase = true)) continue
                 }
                 val colorHex = route?.colorHex ?: "#1E6BB8"
                 val textColorHex = route?.textColorHex ?: "#FFFFFF"
@@ -293,6 +304,9 @@ object GtfsScheduleEngine {
                         minutesAway = computeMinutesAway(depTime, nowEpochSec),
                         isLive = true,
                         isCancelled = stu.scheduleRelationship == GtfsRtParser.STOP_SR_SKIPPED,
+                        arrivalEpochSec = arrival?.takeIf {
+                            stu.scheduleRelationship != GtfsRtParser.STOP_SR_SKIPPED && it > depTime
+                        },
                     )
                 )
             }

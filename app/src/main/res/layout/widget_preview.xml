@@ -49,9 +49,9 @@
             android:paddingTop="2dp"
             android:paddingEnd="7dp"
             android:paddingBottom="2dp"
-            android:text="LIVE 10:22"
+            android:text="Live 10:22"
             android:textColor="@color/status_live"
-            android:textSize="8.5sp"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -70,7 +70,7 @@
             android:gravity="center_vertical"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:text="TO  Cleveland ▾"
+            android:text="To  Cleveland ▾"
             android:textColor="@color/text_primary"
             android:textSize="10.5sp"
             android:textStyle="bold" />
@@ -90,9 +90,9 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:layout_marginBottom="3dp"
-        android:text="LINES   ALL"
+        android:text="Lines   All"
         android:textColor="@color/text_tertiary"
-        android:textSize="8.5sp"
+        android:textSize="9.5sp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -131,7 +131,7 @@
         android:layout_marginBottom="2dp"
         android:text="@string/upcoming_departures"
         android:textColor="@color/text_tertiary"
-        android:textSize="8.5sp"
+        android:textSize="9.5sp"
         android:textStyle="bold" />
 
     <TextView
@@ -142,7 +142,7 @@
         android:text="CL   Cleveland · Plat 3                  9 min"
         android:textColor="@color/text_primary"
         android:textSize="11.5sp"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:layout_width="match_parent"
@@ -152,7 +152,7 @@
         android:text="CL   Manly · Plat 3                       24 min"
         android:textColor="@color/text_primary"
         android:textSize="11.5sp"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:layout_width="match_parent"
@@ -162,7 +162,7 @@
         android:text="CL   Cleveland · Plat 3                39 min"
         android:textColor="@color/text_primary"
         android:textSize="11.5sp"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:layout_width="match_parent"
@@ -172,6 +172,6 @@
         android:text="CL   Cleveland · Plat 3                54 min"
         android:textColor="@color/text_primary"
         android:textSize="11.5sp"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
 </LinearLayout>

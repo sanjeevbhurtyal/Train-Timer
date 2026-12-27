@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BrisbaneTrainWidget" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent_gold</item>
-        <item name="colorOnPrimary">#14181F</item>
+    <style name="Theme.BrisbaneTrainWidget" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/eucalyptus</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/bg_selected</item>
+        <item name="colorOnPrimaryContainer">@color/eucalyptus</item>
+        <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceVariant">@color/bg_surface_elevated</item>
+        <item name="colorSecondaryContainer">@color/bg_selected</item>
+        <item name="colorOnSecondaryContainer">@color/eucalyptus</item>
         <item name="colorSecondary">@color/accent_blue</item>
         <item name="android:windowBackground">@color/bg_app</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@color/bg_app</item>
-        <item name="android:navigationBarColor">@color/bg_app</item>
     </style>
 
-    <style name="Theme.BrisbaneTrainWidget.Dialog" parent="Theme.Material3.Dark.Dialog">
-        <item name="colorPrimary">@color/accent_gold</item>
-        <item name="colorOnPrimary">#14181F</item>
+    <style name="Theme.BrisbaneTrainWidget.Dialog" parent="Theme.Material3.Light.Dialog">
+        <item name="colorPrimary">@color/eucalyptus</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/bg_selected</item>
+        <item name="colorOnPrimaryContainer">@color/eucalyptus</item>
+        <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceVariant">@color/bg_surface_elevated</item>
+        <item name="colorSecondaryContainer">@color/bg_selected</item>
+        <item name="colorOnSecondaryContainer">@color/eucalyptus</item>
         <item name="colorSecondary">@color/accent_blue</item>
         <item name="windowNoTitle">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

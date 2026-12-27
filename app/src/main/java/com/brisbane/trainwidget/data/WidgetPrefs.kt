@@ -47,12 +47,21 @@ object WidgetPrefs {
             selectedLineCodes = lines,
             showLineSummary = showSummary,
             linePage = linePage,
+            walkMinutes = p.getInt(walkKey(appWidgetId), 0),
+            carMinutes = p.getInt(carKey(appWidgetId), 0),
+            favourites = p.getString(favouritesKey(appWidgetId), null)
+                ?.split(",")?.filter { it.isNotEmpty() }?.map {
+                    FavouriteRoute(it.substringBefore(">"), it.substringAfter(">"))
+                }.orEmpty(),
         )
     }
 
     fun saveWidgetConfig(context: Context, config: WidgetConfig) {
         val cleanDest = config.destinationStationId?.takeIf { it.isNotEmpty() && it != config.stationId }
         prefs(context).edit()
+            .putString(favouritesKey(config.appWidgetId), config.favourites.joinToString(",") { "${it.from}>${it.to}" })
+            .putInt(walkKey(config.appWidgetId), config.walkMinutes)
+            .putInt(carKey(config.appWidgetId), config.carMinutes)
             .putString(stationKey(config.appWidgetId), config.stationId)
             .putString(destStationKey(config.appWidgetId), cleanDest)
             .putStringSet(linesKey(config.appWidgetId), config.selectedLineCodes.toSet())
@@ -63,6 +72,9 @@ object WidgetPrefs {
 
     fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
         prefs(context).edit()
+            .remove(favouritesKey(appWidgetId))
+            .remove(walkKey(appWidgetId))
+            .remove(carKey(appWidgetId))
             .remove(stationKey(appWidgetId))
             .remove(destStationKey(appWidgetId))
             .remove(linesKey(appWidgetId))
@@ -71,6 +83,9 @@ object WidgetPrefs {
             .apply()
     }
 
+    private fun walkKey(id: Int) = "widget_${id}_travel_minutes" // Keep the original travel time.
+    private fun carKey(id: Int) = "widget_${id}_car_minutes"
+    private fun favouritesKey(id: Int) = "widget_${id}_favourites"
     private fun stationKey(id: Int) = "widget_${id}_station"
     private fun destStationKey(id: Int) = "widget_${id}_dest_station"
     private fun linesKey(id: Int) = "widget_${id}_lines"

@@ -1,5 +1,6 @@
 package com.brisbane.trainwidget.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -8,10 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.Departure
+import com.brisbane.trainwidget.data.FavouriteRoute
 import com.brisbane.trainwidget.data.GtfsScheduleEngine
 import com.brisbane.trainwidget.data.LineNextSummary
 import com.brisbane.trainwidget.data.RailRepository
@@ -124,6 +127,25 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 }
             }
 
+            ACTION_LEAVE_TIME, ACTION_TOGGLE_FAVOURITE, ACTION_SELECT_FAVOURITE -> {
+                if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val updated = when (action) {
+                    ACTION_TOGGLE_FAVOURITE -> current.toggleFavourite()
+                    ACTION_SELECT_FAVOURITE -> current.selectFavourite(intent.getIntExtra(EXTRA_FAVOURITE, -1))
+                    else -> current
+                }
+                if (updated != current) WidgetPrefs.saveWidgetConfig(context, updated)
+                val pendingResult = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    try {
+                        renderOffline(context, manager, widgetId, updated)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
             ACTION_REVERSE_DIRECTION -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 val pendingResult = goAsync()
@@ -188,6 +210,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
+            context.getSystemService(AlarmManager::class.java).cancel(leavePending(context, id))
             WidgetPrefs.deleteWidgetConfig(context, id)
         }
     }
@@ -201,6 +224,10 @@ class TrainWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val ACTION_LEAVE_TIME = "com.brisbane.trainwidget.LEAVE_TIME"
+        private const val ACTION_TOGGLE_FAVOURITE = "com.brisbane.trainwidget.TOGGLE_FAVOURITE"
+        private const val ACTION_SELECT_FAVOURITE = "com.brisbane.trainwidget.SELECT_FAVOURITE"
+        private const val EXTRA_FAVOURITE = "extra_favourite"
         const val ACTION_REFRESH = "com.brisbane.trainwidget.ACTION_REFRESH"
         const val ACTION_SELECT_LINE = "com.brisbane.trainwidget.ACTION_SELECT_LINE"
         const val ACTION_REVERSE_DIRECTION = "com.brisbane.trainwidget.ACTION_REVERSE_DIRECTION"
@@ -292,7 +319,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
             else -> 4
         }
 
-        fun renderWidget(
+        suspend fun renderWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
@@ -300,6 +327,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
             board: StationBoard,
             isLoading: Boolean = false,
         ) {
+            // A network response for the previous route can arrive after a shortcut tap.
+            if (WidgetPrefs.getWidgetConfig(context, appWidgetId) != config) return
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)
             val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
@@ -339,18 +368,18 @@ class TrainWidgetProvider : AppWidgetProvider() {
             val timeStr = GtfsScheduleEngine.formatTime24(board.generatedEpochSec)
             when {
                 isLoading -> {
-                    views.setTextViewText(R.id.tvStatusBadge, "SYNC")
-                    views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#93C5FD"))
+                    views.setTextViewText(R.id.tvStatusBadge, "Sync")
+                    views.setTextColor(R.id.tvStatusBadge, context.getColor(R.color.accent_blue))
                     views.setTextViewText(R.id.tvUpdatedAt, timeStr)
                 }
                 board.isLiveFeed -> {
-                    views.setTextViewText(R.id.tvStatusBadge, "LIVE")
-                    views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#4ADE80"))
+                    views.setTextViewText(R.id.tvStatusBadge, "Live")
+                    views.setTextColor(R.id.tvStatusBadge, context.getColor(R.color.status_live))
                     views.setTextViewText(R.id.tvUpdatedAt, timeStr)
                 }
                 else -> {
-                    views.setTextViewText(R.id.tvStatusBadge, "SCHED")
-                    views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#FBBF24"))
+                    views.setTextViewText(R.id.tvStatusBadge, "Sched")
+                    views.setTextColor(R.id.tvStatusBadge, context.getColor(R.color.status_sched))
                     views.setTextViewText(R.id.tvUpdatedAt, timeStr)
                 }
             }
@@ -358,8 +387,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
             // Destination & Reverse bar
             if (destStation != null) {
                 views.setTextViewText(R.id.tvDestinationStation, destStation.name)
-                views.setTextColor(R.id.tvDestinationStation, Color.parseColor("#F8FAFC"))
-                views.setTextColor(R.id.tvDestPrefix, Color.parseColor("#FFC425"))
+                views.setTextColor(R.id.tvDestinationStation, context.getColor(R.color.text_primary))
+                views.setTextColor(R.id.tvDestPrefix, context.getColor(R.color.eucalyptus))
                 views.setViewVisibility(R.id.btnReverseDirection, View.VISIBLE)
                 views.setViewVisibility(R.id.btnClearDestination, View.VISIBLE)
             } else {
@@ -367,10 +396,38 @@ class TrainWidgetProvider : AppWidgetProvider() {
                     R.id.tvDestinationStation,
                     context.getString(R.string.select_destination),
                 )
-                views.setTextColor(R.id.tvDestinationStation, Color.parseColor("#94A3B8"))
-                views.setTextColor(R.id.tvDestPrefix, Color.parseColor("#64748B"))
+                views.setTextColor(R.id.tvDestinationStation, context.getColor(R.color.text_secondary))
+                views.setTextColor(R.id.tvDestPrefix, context.getColor(R.color.text_tertiary))
                 views.setViewVisibility(R.id.btnReverseDirection, View.GONE)
                 views.setViewVisibility(R.id.btnClearDestination, View.GONE)
+            }
+
+            val pinned = destStation != null && FavouriteRoute(board.station.id, destStation.id) in config.favourites
+            val canPin = destStation != null && (pinned || config.favourites.size < 2)
+            views.setViewVisibility(R.id.btnFavourite, if (canPin) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.btnFavourite, if (pinned) "★" else "☆")
+            views.setContentDescription(R.id.btnFavourite, if (pinned) "Remove favourite" else "Add favourite")
+            views.setOnClickPendingIntent(
+                R.id.btnFavourite,
+                broadcastPending(context, appWidgetId * 100 + 10, ACTION_TOGGLE_FAVOURITE, appWidgetId),
+            )
+            views.removeAllViews(R.id.favouriteRoutes)
+            views.setViewVisibility(R.id.favouriteRoutes, if (config.favourites.isEmpty()) View.GONE else View.VISIBLE)
+            if (config.favourites.isNotEmpty()) {
+                val stations = RailRepository.getInstance(context).getMetadata().stationById
+                for ((index, route) in config.favourites.withIndex()) {
+                    val from = stations[route.from]?.name ?: continue
+                    val to = stations[route.to]?.name ?: continue
+                    val shortcut = RemoteViews(context.packageName, R.layout.widget_favourite)
+                    shortcut.setTextViewText(R.id.favouriteRoute, "★ $from → $to")
+                    shortcut.setOnClickPendingIntent(
+                        R.id.favouriteRoute,
+                        broadcastPending(context, appWidgetId * 100 + 11 + index, ACTION_SELECT_FAVOURITE, appWidgetId) {
+                            putExtra(EXTRA_FAVOURITE, index)
+                        },
+                    )
+                    views.addView(R.id.favouriteRoutes, shortcut)
+                }
             }
 
             // Click handlers
@@ -438,7 +495,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
             )
             views.setTextColor(
                 R.id.btnAllLines,
-                Color.parseColor(if (allSelected) "#FFC425" else "#CBD5E1"),
+                context.getColor(if (allSelected) R.color.eucalyptus else R.color.text_secondary),
             )
             views.setOnClickPendingIntent(
                 R.id.btnAllLines,
@@ -522,9 +579,9 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 config.selectedLineCodes.size == 1 -> {
                     val code = config.selectedLineCodes.first()
                     val name = board.availableLines.firstOrNull { it.lineCode == code }?.lineName ?: code
-                    "UPCOMING · ${name.uppercase()}"
+                    "Upcoming · $name"
                 }
-                destStation != null -> "DIRECT TO ${destStation.name.uppercase()}"
+                destStation != null -> "Direct to ${destStation.name}"
                 else -> context.getString(R.string.upcoming_departures)
             }
             views.setTextViewText(R.id.tvDeparturesHeader, depHeading)
@@ -547,13 +604,46 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 for ((i, dep) in upcoming.withIndex()) {
                     views.addView(
                         R.id.departuresContainer,
-                        buildDepartureRowView(context, dep, showDivider = i > 0),
+                        buildDepartureRowView(context, dep, showDivider = i > 0, hasDestination = destStation != null),
                     )
                 }
             }
 
+            val now = System.currentTimeMillis()
+            fun showCountdown(viewId: Int, formatId: Int, minutes: Int): Long? {
+                val train = board.nextReachableTrain(minutes, now / 1000)
+                if (train == null) {
+                    views.setViewVisibility(viewId, View.GONE)
+                    views.setChronometer(viewId, 0L, null, false)
+                    return null
+                }
+                val leave = train.predictedEpochSec - minutes * 60L
+                val format = context.getString(
+                    formatId,
+                    GtfsScheduleEngine.formatTime24(leave),
+                    GtfsScheduleEngine.formatTime24(train.predictedEpochSec),
+                )
+                views.setViewVisibility(viewId, View.VISIBLE)
+                views.setChronometerCountDown(viewId, true)
+                views.setChronometer(viewId, SystemClock.elapsedRealtime() + leave * 1000 - now, format, true)
+                return leave
+            }
+
+            val walk = showCountdown(R.id.walkCountdown, R.string.walk_countdown, config.walkMinutes)
+            val car = showCountdown(R.id.carCountdown, R.string.car_countdown, config.carMinutes)
+            val nextLeave = listOfNotNull(walk, car).minOrNull()
+            val alarm = context.getSystemService(AlarmManager::class.java)
+            val rollover = leavePending(context, appWidgetId)
+            if (nextLeave == null) {
+                alarm.cancel(rollover)
+            } else {
+                alarm.set(AlarmManager.RTC, nextLeave * 1000, rollover)
+            }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
+
+        private fun leavePending(context: Context, appWidgetId: Int) =
+            broadcastPending(context, appWidgetId * 100 + 13, ACTION_LEAVE_TIME, appWidgetId)
 
         private fun broadcastPending(
             context: Context,
@@ -596,13 +686,13 @@ class TrainWidgetProvider : AppWidgetProvider() {
             chip.setTextViewText(R.id.tvChipLineName, summary.lineName)
             chip.setTextColor(
                 R.id.tvChipLineName,
-                if (isSelected) Color.parseColor("#FFC425") else Color.parseColor("#F8FAFC"),
+                if (isSelected) context.getColor(R.color.eucalyptus) else context.getColor(R.color.text_primary),
             )
             chip.setTextViewText(R.id.tvChipMinutes, summary.nextDeparture.compactMinutesLabel())
             val minsColor = when {
-                summary.nextDeparture.minutesAway <= 2 -> Color.parseColor("#4ADE80")
-                summary.nextDeparture.delaySeconds >= 180 -> Color.parseColor("#FB923C")
-                else -> Color.parseColor("#F8FAFC")
+                summary.nextDeparture.minutesAway <= 2 -> context.getColor(R.color.status_live)
+                summary.nextDeparture.delaySeconds >= 180 -> context.getColor(R.color.status_late)
+                else -> context.getColor(R.color.text_primary)
             }
             chip.setTextColor(R.id.tvChipMinutes, minsColor)
 
@@ -624,6 +714,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
             context: Context,
             dep: Departure,
             showDivider: Boolean,
+            hasDestination: Boolean,
         ): RemoteViews {
             val row = RemoteViews(context.packageName, R.layout.widget_departure_row)
             row.setViewVisibility(R.id.rowDivider, if (showDivider) View.VISIBLE else View.GONE)
@@ -638,8 +729,15 @@ class TrainWidgetProvider : AppWidgetProvider() {
 
             val metaParts = mutableListOf<String>()
             if (dep.platform.isNotEmpty()) metaParts.add("Plat ${dep.platform}")
-            metaParts.add(dep.routeShort)
-            metaParts.add(GtfsScheduleEngine.formatTime(dep.predictedEpochSec))
+            if (hasDestination) {
+                val departure = GtfsScheduleEngine.formatTime24(dep.predictedEpochSec)
+                val arrival = dep.arrivalEpochSec?.let { GtfsScheduleEngine.formatTime24(it) }
+                metaParts.add(if (arrival != null) "$departure → ~$arrival" else departure)
+                metaParts.add(dep.routeShort)
+            } else {
+                metaParts.add(dep.routeShort)
+                metaParts.add(GtfsScheduleEngine.formatTime(dep.predictedEpochSec))
+            }
             if (dep.isCancelled) {
                 metaParts.add("Cancelled")
             } else if (dep.isLive && dep.delaySeconds >= 60) {
@@ -651,22 +749,22 @@ class TrainWidgetProvider : AppWidgetProvider() {
 
             row.setTextViewText(R.id.tvMinutesAway, dep.minutesLabel())
             val minsColor = when {
-                dep.isCancelled -> Color.parseColor("#F87171")
-                dep.minutesAway <= 2 -> Color.parseColor("#4ADE80")
-                dep.isLive && dep.delaySeconds >= 180 -> Color.parseColor("#FB923C")
-                else -> Color.parseColor("#F8FAFC")
+                dep.isCancelled -> context.getColor(R.color.status_cancelled)
+                dep.minutesAway <= 2 -> context.getColor(R.color.status_live)
+                dep.isLive && dep.delaySeconds >= 180 -> context.getColor(R.color.status_late)
+                else -> context.getColor(R.color.text_primary)
             }
             row.setTextColor(R.id.tvMinutesAway, minsColor)
 
             val statusLabel = when {
-                dep.isCancelled -> "CANCELLED"
-                dep.isLive -> "LIVE"
-                else -> "SCHED"
+                dep.isCancelled -> "Cancelled"
+                dep.isLive -> "Live"
+                else -> "Sched"
             }
             val statusColor = when {
-                dep.isCancelled -> Color.parseColor("#F87171")
-                dep.isLive -> Color.parseColor("#4ADE80")
-                else -> Color.parseColor("#94A3B8")
+                dep.isCancelled -> context.getColor(R.color.status_cancelled)
+                dep.isLive -> context.getColor(R.color.status_live)
+                else -> context.getColor(R.color.text_secondary)
             }
             row.setTextViewText(R.id.tvRowStatus, statusLabel)
             row.setTextColor(R.id.tvRowStatus, statusColor)

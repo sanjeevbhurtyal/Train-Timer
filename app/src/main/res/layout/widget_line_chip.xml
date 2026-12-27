@@ -47,7 +47,7 @@
         android:text="Ferny Grove"
         android:textColor="@color/text_primary"
         android:textSize="10.5sp"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:id="@+id/tvChipMinutes"

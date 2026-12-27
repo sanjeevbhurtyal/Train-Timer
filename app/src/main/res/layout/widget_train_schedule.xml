@@ -78,10 +78,10 @@
                 android:id="@+id/tvStatusBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:letterSpacing="0.06"
-                android:text="SCHED"
+                android:letterSpacing="0.01"
+                android:text="Sched"
                 android:textColor="@color/status_sched"
-                android:textSize="8.5sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -91,7 +91,7 @@
                 android:layout_marginStart="4dp"
                 android:text="--:--"
                 android:textColor="@color/text_secondary"
-                android:textSize="8.5sp" />
+                android:textSize="9.5sp" />
         </LinearLayout>
 
         <ImageButton
@@ -154,8 +154,8 @@
                 android:maxLines="1"
                 android:text="@string/select_destination"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textSize="11.5sp"
+                android:fontFamily="sans-serif-medium" />
 
             <ImageView
                 android:layout_width="16dp"
@@ -163,6 +163,17 @@
                 android:contentDescription="@null"
                 android:src="@drawable/ic_arrow_drop_down" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnFavourite"
+            android:layout_width="28dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_action_pill"
+            android:gravity="center"
+            android:textColor="@color/eucalyptus"
+            android:textSize="17sp"
+            android:visibility="gone" />
 
         <ImageButton
             android:id="@+id/btnReverseDirection"
@@ -189,6 +200,42 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/favouriteRoutes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+
+    <Chronometer
+        android:id="@+id/walkCountdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:countDown="true"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/eucalyptus"
+        android:textSize="11sp"
+        android:fontFamily="sans-serif-medium"
+        android:visibility="gone" />
+
+    <Chronometer
+        android:id="@+id/carCountdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:countDown="true"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/eucalyptus"
+        android:textSize="11sp"
+        android:fontFamily="sans-serif-medium"
+        android:visibility="gone" />
+
     <!-- Selectable Lines Section -->
     <LinearLayout
         android:id="@+id/lineSummarySection"
@@ -207,10 +254,10 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:letterSpacing="0.08"
+                android:letterSpacing="0.01"
                 android:text="@string/lines_filter_header"
                 android:textColor="@color/text_tertiary"
-                android:textSize="8.5sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -224,8 +271,8 @@
                 android:paddingEnd="6dp"
                 android:paddingBottom="1dp"
                 android:text="@string/all_lines_short"
-                android:textColor="@color/accent_gold"
-                android:textSize="8.5sp"
+                android:textColor="@color/eucalyptus"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -290,10 +337,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="1dp"
-        android:letterSpacing="0.08"
+        android:letterSpacing="0.01"
         android:text="@string/upcoming_departures"
         android:textColor="@color/text_tertiary"
-        android:textSize="8.5sp"
+        android:textSize="9.5sp"
         android:textStyle="bold" />
 
     <LinearLayout

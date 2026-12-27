@@ -2,7 +2,6 @@ package com.brisbane.trainwidget.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -17,7 +16,6 @@ import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.RailLineOption
 import com.brisbane.trainwidget.data.RailRepository
 import com.brisbane.trainwidget.data.Station
-import com.brisbane.trainwidget.data.WidgetConfig
 import com.brisbane.trainwidget.data.WidgetPrefs
 import com.brisbane.trainwidget.databinding.ActivityConfigBinding
 import com.brisbane.trainwidget.widget.TrainRefreshWorker
@@ -61,6 +59,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         selectedDestinationId = existing.destinationStationId
         selectedLineCodes.addAll(existing.selectedLineCodes)
         binding.switchShowSummary.isChecked = existing.showLineSummary
+        if (existing.walkMinutes > 0) binding.etWalkMinutes.setText(existing.walkMinutes.toString())
+        if (existing.carMinutes > 0) binding.etCarMinutes.setText(existing.carMinutes.toString())
 
         stationAdapter = StationPickerAdapter(selectedStationId) { station ->
             selectedStationId = station.id
@@ -139,12 +139,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         val destName = selectedDestinationId?.let { byId[it]?.name }
         if (destName != null) {
             binding.tvSelectedDestination.text = destName
-            binding.tvSelectedDestination.setTextColor(Color.parseColor("#F8FAFC"))
+            binding.tvSelectedDestination.setTextColor(getColor(R.color.text_primary))
             binding.btnConfigReverse.visibility = View.VISIBLE
             binding.btnConfigClearDest.visibility = View.VISIBLE
         } else {
             binding.tvSelectedDestination.text = getString(R.string.select_destination)
-            binding.tvSelectedDestination.setTextColor(Color.parseColor("#94A3B8"))
+            binding.tvSelectedDestination.setTextColor(getColor(R.color.text_secondary))
             binding.btnConfigReverse.visibility = View.GONE
             binding.btnConfigClearDest.visibility = View.GONE
         }
@@ -159,8 +159,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         val search = EditText(this).apply {
             hint = getString(R.string.search_stations_hint)
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_tertiary))
         }
         val listView = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@WidgetConfigActivity)
@@ -211,12 +211,13 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 
     private fun saveAndFinish() {
-        val config = WidgetConfig(
-            appWidgetId = appWidgetId,
+        val config = WidgetPrefs.getWidgetConfig(this, appWidgetId).copy(
             stationId = selectedStationId,
             destinationStationId = selectedDestinationId?.takeIf { it != selectedStationId },
             selectedLineCodes = selectedLineCodes.toSet(),
             showLineSummary = binding.switchShowSummary.isChecked,
+            walkMinutes = binding.etWalkMinutes.text.toString().toIntOrNull() ?: 0,
+            carMinutes = binding.etCarMinutes.text.toString().toIntOrNull() ?: 0,
             linePage = 0,
         )
         WidgetPrefs.saveWidgetConfig(this, config)

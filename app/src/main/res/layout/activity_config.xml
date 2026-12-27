@@ -28,9 +28,9 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Station: Central"
-            android:textColor="@color/accent_gold"
+            android:textColor="@color/eucalyptus"
             android:textSize="14sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <ImageButton
             android:id="@+id/btnConfigReverse"
@@ -101,6 +101,61 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/etWalkMinutes"
+            android:text="@string/walk_minutes"
+            android:textColor="@color/text_primary" />
+
+        <EditText
+            android:id="@+id/etWalkMinutes"
+            android:layout_width="58dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_chip_surface"
+            android:gravity="center"
+            android:hint="@string/travel_hint"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="3"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="16dp"
+            android:labelFor="@id/etCarMinutes"
+            android:text="@string/car_minutes"
+            android:textColor="@color/text_primary" />
+
+        <EditText
+            android:id="@+id/etCarMinutes"
+            android:layout_width="58dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_chip_surface"
+            android:gravity="center"
+            android:hint="@string/travel_hint"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="3"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="15sp" />
+    </LinearLayout>
+
     <com.google.android.material.switchmaterial.SwitchMaterial
         android:id="@+id/switchShowSummary"
         android:layout_width="match_parent"
@@ -162,6 +217,6 @@
         android:text="@string/save_widget"
         android:textSize="15sp"
         android:textStyle="bold"
-        app:cornerRadius="14dp" />
+        app:cornerRadius="9dp" />
 
 </LinearLayout>

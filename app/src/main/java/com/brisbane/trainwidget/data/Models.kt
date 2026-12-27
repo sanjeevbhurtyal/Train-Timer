@@ -84,6 +84,7 @@ data class Departure(
     val minutesAway: Int,
     val isLive: Boolean,
     val isCancelled: Boolean = false,
+    val arrivalEpochSec: Long? = null,
 ) {
     fun minutesLabel(): String = when {
         isCancelled -> "Canc"
@@ -127,7 +128,13 @@ data class StationBoard(
     val lineSummaries: List<LineNextSummary>,
     val departures: List<Departure>,
     val availableLines: List<RailLineOption>,
-)
+) {
+    fun nextReachableTrain(travelMinutes: Int, nowEpochSec: Long): Departure? {
+        if (travelMinutes <= 0) return null
+        val earliest = nowEpochSec + travelMinutes * 60L
+        return departures.firstOrNull { !it.isCancelled && it.predictedEpochSec > earliest }
+    }
+}
 
 data class RailLineOption(
     val lineCode: String,
@@ -136,6 +143,8 @@ data class RailLineOption(
     val textColorHex: String,
 )
 
+data class FavouriteRoute(val from: String, val to: String)
+
 data class WidgetConfig(
     val appWidgetId: Int,
     val stationId: String,
@@ -143,7 +152,30 @@ data class WidgetConfig(
     val selectedLineCodes: Set<String>, // empty = show all lines
     val showLineSummary: Boolean = true,
     val linePage: Int = 0,
-)
+    val favourites: List<FavouriteRoute> = emptyList(),
+    val walkMinutes: Int = 0,
+    val carMinutes: Int = 0,
+) {
+    fun toggleFavourite(): WidgetConfig {
+        val route = FavouriteRoute(stationId, destinationStationId ?: return this)
+        val updated = when {
+            route in favourites -> favourites - route
+            favourites.size < 2 -> favourites + route
+            else -> return this
+        }
+        return copy(favourites = updated)
+    }
+
+    fun selectFavourite(index: Int): WidgetConfig {
+        val route = favourites.getOrNull(index) ?: return this
+        return copy(
+            stationId = route.from,
+            destinationStationId = route.to,
+            selectedLineCodes = emptySet(),
+            linePage = 0,
+        )
+    }
+}
 
 data class RtStopTimeEvent(
     val delaySeconds: Int?,

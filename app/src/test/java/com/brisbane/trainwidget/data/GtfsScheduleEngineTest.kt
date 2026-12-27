@@ -119,6 +119,14 @@ class GtfsScheduleEngineTest {
         assertTrue(board.departures[1].isLive)
         assertEquals(180, board.departures[1].delaySeconds)
 
+        val config = WidgetConfig(1, meta.stations.first().id, selectedLineCodes = emptySet(), walkMinutes = 6, carMinutes = 2)
+        assertEquals("T_CL_1", board.nextReachableTrain(config.walkMinutes, nowEpoch)?.tripId)
+        assertEquals("T_FG_1", board.nextReachableTrain(config.carMinutes, nowEpoch)?.tripId)
+        val cancelled = board.departures.map { it.copy(isCancelled = it.tripId == "T_CL_1") }
+        assertEquals("T_CL_2", board.copy(departures = cancelled).nextReachableTrain(config.walkMinutes, nowEpoch)?.tripId)
+        assertEquals(null, board.nextReachableTrain(config.walkMinutes, nowEpoch + 20 * 60))
+        assertEquals(null, board.nextReachableTrain(0, nowEpoch))
+
         // Line summary sorted by soonest
         assertEquals(2, board.lineSummaries.size)
         assertEquals("FG", board.lineSummaries[0].lineCode)
@@ -242,6 +250,21 @@ class GtfsScheduleEngineTest {
         )
         assertEquals(listOf("T_CEN_MIL_OUT"), cenToMil.departures.map { it.tripId })
         assertEquals("Milton", cenToMil.destinationStation?.name)
+        assertEquals(nowEpoch + 600, cenToMil.departures.single().arrivalEpochSec)
+
+        val live = RtFeed(nowEpoch, listOf(
+            RtTripUpdate("T_CEN_MIL_OUT", "BRCL-5", "20261220", 0, listOf(
+                RtStopTimeUpdate(1, "600018", null, RtStopTimeEvent(60, nowEpoch + 360), 0),
+                RtStopTimeUpdate(2, "600020", RtStopTimeEvent(30, nowEpoch + 630), null, 0),
+            ))
+        ))
+        for (originStops in listOf(centralStops, emptyList())) {
+            val board = GtfsScheduleEngine.buildStationBoard(
+                central, 0, meta, trips, tripIndexById, originStops, live, nowEpoch,
+                destinationStation = milton, destinationStationIndex = 1, destinationStops = miltonStops,
+            )
+            assertEquals(nowEpoch + 630, board.departures.single().arrivalEpochSec)
+        }
 
         // Reversed: Milton -> Central
         val milToCen = GtfsScheduleEngine.buildStationBoard(
@@ -274,6 +297,7 @@ class GtfsScheduleEngineTest {
             destinationStops = emptyList(),
         )
         assertEquals(listOf("T_CEN_CLE_TERM"), cenToCle.departures.map { it.tripId })
+        assertEquals(null, cenToCle.departures.single().arrivalEpochSec)
     }
 
     @Test

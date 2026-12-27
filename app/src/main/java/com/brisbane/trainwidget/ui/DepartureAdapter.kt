@@ -5,6 +5,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.Departure
 import com.brisbane.trainwidget.data.GtfsScheduleEngine
 import com.brisbane.trainwidget.databinding.ItemDepartureBinding
@@ -31,6 +32,7 @@ class DepartureAdapter : RecyclerView.Adapter<DepartureAdapter.ViewHolder>() {
 
     class ViewHolder(private val binding: ItemDepartureBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(dep: Departure) {
+            val context = binding.root.context
             val bg = try { Color.parseColor(dep.lineColorHex) } catch (_: Exception) { Color.parseColor("#1E6BB8") }
             val fg = try { Color.parseColor(dep.lineTextColorHex) } catch (_: Exception) { Color.WHITE }
 
@@ -65,23 +67,23 @@ class DepartureAdapter : RecyclerView.Adapter<DepartureAdapter.ViewHolder>() {
             binding.tvItemMinutes.text = dep.minutesLabel()
             binding.tvItemMinutes.setTextColor(
                 when {
-                    dep.isCancelled -> Color.parseColor("#F87171")
-                    dep.minutesAway <= 2 -> Color.parseColor("#4ADE80")
-                    dep.isLive && dep.delaySeconds >= 180 -> Color.parseColor("#FB923C")
-                    else -> Color.parseColor("#F8FAFC")
+                    dep.isCancelled -> context.getColor(R.color.status_cancelled)
+                    dep.minutesAway <= 2 -> context.getColor(R.color.status_live)
+                    dep.isLive && dep.delaySeconds >= 180 -> context.getColor(R.color.status_late)
+                    else -> context.getColor(R.color.text_primary)
                 }
             )
 
             binding.tvItemStatus.text = when {
-                dep.isCancelled -> "CANCELLED"
-                dep.isLive -> "LIVE"
-                else -> "SCHEDULED"
+                dep.isCancelled -> "Cancelled"
+                dep.isLive -> "Live"
+                else -> "Scheduled"
             }
             binding.tvItemStatus.setTextColor(
                 when {
-                    dep.isCancelled -> Color.parseColor("#F87171")
-                    dep.isLive -> Color.parseColor("#4ADE80")
-                    else -> Color.parseColor("#94A3B8")
+                    dep.isCancelled -> context.getColor(R.color.status_cancelled)
+                    dep.isLive -> context.getColor(R.color.status_live)
+                    else -> context.getColor(R.color.text_secondary)
                 }
             )
         }
