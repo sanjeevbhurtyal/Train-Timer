@@ -46,6 +46,22 @@ This project includes the Gradle wrapper (`gradlew.bat` / `gradlew`):
 
 > **Note:** On another machine, set `sdk.dir` in `local.properties` and ensure `JAVA_HOME` points to JDK 17 (or open the folder directly in Android Studio).
 
+## Automatic timetable updates
+
+[Update Queensland Rail schedule](.github/workflows/update-gtfs.yml) runs daily at 18:23 UTC (04:23 Brisbane time). It downloads [Translink SEQ GTFS](https://gtfsrt.api.translink.com.au/GTFS/SEQ_GTFS.zip) into temporary runner storage, runs the rail generator, then [packages](scripts/package_rail_bundle.py) only `rail_meta.json`, `rail_trips.tsv` and `schedules/*.bin`. Fixed ZIP timestamps and the exclusion of generation time and feed version from the ZIP make the hash reproducible. The workflow skips publishing if the SHA-256 matches the published manifest.
+
+### First publication
+
+1. Merge the workflow and scripts into the default branch and enable GitHub Actions. Keep release assets publicly downloadable and allow updates to the fixed `gtfs-latest` release.
+2. In **Actions → Update Queensland Rail schedule → Run workflow**, select the default branch. The workflow uses the built-in GitHub Actions token with `contents: write` to publish in the same repository. No personal token or custom secret is needed.
+3. Check that the [manifest](https://github.com/sanjeevbhurtyal/Train-Timer/releases/download/gtfs-latest/manifest.json) and [bundle](https://github.com/sanjeevbhurtyal/Train-Timer/releases/download/gtfs-latest/rail_bundle.zip) download when signed out. The first run creates the release. Subsequent changes replace the ZIP first and the manifest last.
+
+### Android configuration
+
+The only Android endpoint setting is `MANIFEST_URL` in [GtfsUpdateWorker.kt](app/src/main/java/com/brisbane/trainwidget/widget/GtfsUpdateWorker.kt). For a fork, replace the owner and repository in that URL before building. The workflow derives `bundleUrl` from its GitHub repository. Neither public URL needs credentials.
+
+The app and widget register one daily WorkManager check that requires a network connection. Android downloads a ZIP only when it needs a new schedule. Schema 1 includes `sha256`, `sizeBytes`, `generatedAt` (ISO 8601), `minDate` and `maxDate` (YYYYMMDD), and the HTTPS `bundleUrl`. The app checks the size and digest, validates the extracted files in staging, then switches to `filesDir/gtfs/<sha256>/`, clears the timetable caches and refreshes widgets. If an update fails, the existing timetable stays available. The APK assets remain the offline fallback, including before the first publication. Live TripUpdates run independently.
+
 ## Refresh Bundled Timetable Assets (Optional)
 
 The bundled offline rail schedules in `app/src/main/assets/` cover `2026-12-19` through `2027-02-17` (with automatic day-of-week template fallback beyond that window, plus live GTFS-RT overrides). To regenerate them from the latest Translink `SEQ_GTFS.zip`:

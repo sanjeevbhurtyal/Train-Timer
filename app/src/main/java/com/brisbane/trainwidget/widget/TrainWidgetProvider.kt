@@ -36,6 +36,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        GtfsUpdateWorker.schedulePeriodic(context)
         TrainRefreshWorker.schedulePeriodic(context)
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -216,6 +217,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context) {
+        GtfsUpdateWorker.schedulePeriodic(context)
         TrainRefreshWorker.schedulePeriodic(context)
     }
 

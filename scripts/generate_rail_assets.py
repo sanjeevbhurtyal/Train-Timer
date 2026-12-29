@@ -151,6 +151,9 @@ def main():
 
     print(f"Extracted {len(trips)} rail trips across {len(used_service_ids)} service_ids")
 
+    if len(trips) > 65535:
+        raise ValueError(f"{len(trips)} rail trips exceed the uint16 tripIndex limit of 65535")
+
     # 4. Calendars & exceptions
     day_cols = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
     services_by_id = {}
@@ -245,7 +248,9 @@ def main():
 
     # Build sorted stations list
     stations = []
-    for pid in used_parent_ids:
+    for pid in sorted(used_parent_ids):
+        if not pid or not all(c.isalnum() or c in "_-" for c in pid):
+            raise ValueError(f"Invalid station filename: {pid!r}")
         prow = raw_stops[pid]
         full_name = prow["stop_name"].strip()
         stations.append({

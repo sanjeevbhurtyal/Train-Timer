@@ -30,6 +30,7 @@ import com.brisbane.trainwidget.data.StationBoard
 import com.brisbane.trainwidget.data.WidgetPrefs
 import com.brisbane.trainwidget.databinding.ActivityMainBinding
 import com.brisbane.trainwidget.databinding.ItemStationBinding
+import com.brisbane.trainwidget.widget.GtfsUpdateWorker
 import com.brisbane.trainwidget.widget.TrainWidgetProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        GtfsUpdateWorker.schedulePeriodic(this)
 
         currentStationId = intent.getStringExtra(EXTRA_STATION_ID)
             ?: WidgetPrefs.getDefaultStationId(this)

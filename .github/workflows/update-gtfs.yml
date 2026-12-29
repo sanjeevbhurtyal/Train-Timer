@@ -1,0 +1,52 @@
+name: Update Queensland Rail schedule
+
+on:
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: gtfs-latest
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Extract rail schedules and build reproducible ZIP
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 -o SEQ_GTFS.zip https://gtfsrt.api.translink.com.au/GTFS/SEQ_GTFS.zip
+          python3 "$GITHUB_WORKSPACE/scripts/generate_rail_assets.py" SEQ_GTFS.zip assets
+          python3 "$GITHUB_WORKSPACE/scripts/package_rail_bundle.py" assets \
+            "https://github.com/$GH_REPO/releases/download/gtfs-latest/rail_bundle.zip"
+
+      - name: Publish changed schedule, uploading the manifest last
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "gtfs-latest") | .id')
+          if [[ -z "$release" ]]; then
+            gh release create gtfs-latest rail_bundle.zip manifest.json --latest=false \
+              --title "Queensland Rail timetable" --notes "Automatically generated from Translink SEQ GTFS."
+            exit 0
+          fi
+          assets=$(gh release view gtfs-latest --json assets --jq '.assets[].name')
+          if grep -qx 'manifest\.json' <<< "$assets"; then
+            gh release download gtfs-latest --pattern manifest.json --dir previous
+            if [[ "$(jq -er .sha256 previous/manifest.json)" == "$(jq -er .sha256 manifest.json)" ]]; then
+              echo "Rail schedule unchanged"
+              exit 0
+            fi
+          fi
+          gh release upload gtfs-latest rail_bundle.zip --clobber
+          gh release upload gtfs-latest manifest.json --clobber

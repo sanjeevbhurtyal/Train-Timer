@@ -6,35 +6,27 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.BufferedReader
-import java.io.DataInputStream
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Loads bundled Queensland Rail GTFS static assets (155 stations, 78 routes, 17,214 trips)
+ * Loads downloaded or bundled Queensland Rail GTFS static assets
  * and overlays live Translink SEQ GTFS-Realtime TripUpdates (public, no API key required).
  */
-class RailRepository private constructor(private val appContext: Context) {
+class RailRepository internal constructor(private val bundles: GtfsBundleManager) {
 
     private val loadMutex = Mutex()
+    private val updateMutex = Mutex()
     private val rtMutex = Mutex()
 
-    @Volatile
     private var cachedMeta: RailMetadata? = null
-
-    @Volatile
     private var cachedTrips: List<RailTrip>? = null
-
-    @Volatile
     private var cachedTripIndexById: Map<String, Int>? = null
-
-    @Volatile
     private var cachedRouteIds: Set<String>? = null
+    private val stationScheduleCache = LinkedHashMap<String, List<ScheduledStop>>(8, 0.75f, true)
 
     @Volatile
     private var cachedRtFeed: RtFeed? = null
@@ -42,16 +34,59 @@ class RailRepository private constructor(private val appContext: Context) {
     @Volatile
     private var cachedRtFetchedEpochSec: Long = 0L
 
-    private val stationScheduleCache = LinkedHashMap<String, List<ScheduledStop>>(8, 0.75f, true)
+    internal suspend fun updateStaticSchedule(manifest: GtfsManifest, download: () -> InputStream): Boolean =
+        updateMutex.withLock {
+            if (loadMutex.withLock { bundles.isCurrent(manifest) }) return@withLock false
+            bundles.prepare(manifest, download)
+            reloadStaticSchedule { bundles.activate(manifest) }
+            bundles.cleanUp(manifest.sha256)
+            true
+        }
 
-    suspend fun getMetadata(): RailMetadata = withContext(Dispatchers.IO) {
-        cachedMeta ?: loadMutex.withLock {
-            cachedMeta ?: loadMetadataFromAssets().also {
-                cachedMeta = it
-                cachedRouteIds = it.routes.mapTo(HashSet(it.routes.size)) { r -> r.id }
-            }
+    internal suspend fun reloadStaticSchedule(activate: () -> Unit = {}) = loadMutex.withLock {
+        activate()
+        clearStaticCaches()
+    }
+
+    private fun clearStaticCaches() {
+        cachedMeta = null
+        cachedTrips = null
+        cachedTripIndexById = null
+        cachedRouteIds = null
+        stationScheduleCache.clear()
+    }
+
+    // All indices in one board must come from the same version, including on fallback.
+    private suspend fun <T> readStatic(block: () -> T): T = loadMutex.withLock {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (!bundles.fallBackToApk()) throw e
+            clearStaticCaches()
+            block()
         }
     }
+
+    suspend fun getMetadata(): RailMetadata = withContext(Dispatchers.IO) {
+        readStatic { metadata() }
+    }
+
+    private fun metadata(): RailMetadata =
+        cachedMeta ?: RailAssets.readMetadata(bundles.openAsset("rail_meta.json")).also {
+            cachedMeta = it
+            cachedRouteIds = it.routes.mapTo(HashSet(it.routes.size)) { r -> r.id }
+        }
+
+    private data class BoardData(
+        val meta: RailMetadata,
+        val routeIds: Set<String>,
+        val trips: List<RailTrip>,
+        val tripIndexById: Map<String, Int>,
+        val station: Station,
+        val stops: List<ScheduledStop>,
+        val destination: Station?,
+        val destinationStops: List<ScheduledStop>,
+    )
 
     suspend fun getStationBoard(
         stationId: String,
@@ -60,118 +95,60 @@ class RailRepository private constructor(private val appContext: Context) {
         allowNetwork: Boolean = true,
         destinationStationId: String? = null,
     ): StationBoard = withContext(Dispatchers.IO) {
-        val meta = getMetadata()
-        val (trips, tripIndexById) = ensureTripsLoaded()
-        val station = meta.stationById[stationId]
-            ?: meta.stationById[WidgetPrefs.DEFAULT_STATION_ID]
-            ?: meta.stations.first()
-        val stationIndex = meta.stationIndexById[station.id] ?: 0
-        val stops = loadStationSchedule(station.id)
-        val destStation = destinationStationId
-            ?.takeIf { it.isNotEmpty() && it != station.id }
-            ?.let { meta.stationById[it] }
-        val destStationIndex = destStation?.let { meta.stationIndexById[it.id] }
-        val destStops = destStation?.let { loadStationSchedule(it.id) }.orEmpty()
+        val data = readStatic {
+            val meta = metadata()
+            if (cachedTrips == null) {
+                val (trips, index) = RailAssets.readTrips(bundles.openAsset("rail_trips.tsv"))
+                cachedTrips = trips
+                cachedTripIndexById = index
+            }
+            val station = meta.stationById[stationId]
+                ?: meta.stationById[WidgetPrefs.DEFAULT_STATION_ID]
+                ?: meta.stations.first()
+            val dest = destinationStationId
+                ?.takeIf { it.isNotEmpty() && it != station.id }
+                ?.let { meta.stationById[it] }
+            BoardData(
+                meta, checkNotNull(cachedRouteIds), checkNotNull(cachedTrips), checkNotNull(cachedTripIndexById),
+                station, loadStationSchedule(station.id), dest, dest?.let { loadStationSchedule(it.id) }.orEmpty(),
+            )
+        }
         val nowEpochSec = System.currentTimeMillis() / 1000L
-
         var statusMsg: String? = null
         val rtFeed = if (allowNetwork) {
-            fetchRtFeedIfNeeded(meta, forceRefreshRt, nowEpochSec) { err -> statusMsg = err }
+            fetchRtFeedIfNeeded(data.meta, data.routeIds, forceRefreshRt, nowEpochSec) { err -> statusMsg = err }
         } else {
             cachedRtFeed
         }
 
         GtfsScheduleEngine.buildStationBoard(
-            station = station,
-            stationIndex = stationIndex,
-            meta = meta,
-            trips = trips,
-            tripIndexById = tripIndexById,
-            scheduledStops = stops,
+            station = data.station,
+            stationIndex = data.meta.stationIndexById[data.station.id] ?: 0,
+            meta = data.meta,
+            trips = data.trips,
+            tripIndexById = data.tripIndexById,
+            scheduledStops = data.stops,
             rtFeed = rtFeed,
             nowEpochSec = nowEpochSec,
             selectedLineCodes = selectedLineCodes,
             statusMessage = statusMsg,
-            destinationStation = destStation,
-            destinationStationIndex = destStationIndex,
-            destinationStops = destStops,
+            destinationStation = data.destination,
+            destinationStationIndex = data.destination?.let { data.meta.stationIndexById[it.id] },
+            destinationStops = data.destinationStops,
         )
     }
 
-    private suspend fun ensureTripsLoaded(): Pair<List<RailTrip>, Map<String, Int>> {
-        val t = cachedTrips
-        val idx = cachedTripIndexById
-        if (t != null && idx != null) return t to idx
-
-        return loadMutex.withLock {
-            val t2 = cachedTrips
-            val idx2 = cachedTripIndexById
-            if (t2 != null && idx2 != null) return@withLock t2 to idx2
-
-            val list = ArrayList<RailTrip>(18000)
-            val map = HashMap<String, Int>(24000)
-            appContext.assets.open("rail_trips.tsv").use { raw ->
-                BufferedReader(InputStreamReader(BufferedInputStream(raw, 16 * 1024), Charsets.UTF_8)).useLines { lines ->
-                    lines.forEach { line ->
-                        if (line.isBlank()) return@forEach
-                        val parts = line.split('\t')
-                        if (parts.size >= 5) {
-                            val tripId = parts[0]
-                            map[tripId] = list.size
-                            list.add(
-                                RailTrip(
-                                    tripId = tripId,
-                                    routeIndex = parts[1].toInt(),
-                                    serviceIndex = parts[2].toInt(),
-                                    directionId = parts[3].toInt(),
-                                    headsign = parts[4],
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-            cachedTrips = list
-            cachedTripIndexById = map
-            list to map
-        }
-    }
-
     private fun loadStationSchedule(stationId: String): List<ScheduledStop> {
-        synchronized(stationScheduleCache) {
-            stationScheduleCache[stationId]?.let { return it }
-        }
-
-        val result = try {
-            appContext.assets.open("schedules/$stationId.bin").use { raw ->
-                val bytes = BufferedInputStream(raw, 16 * 1024).readBytes()
-                val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                val count = buf.int
-                val list = ArrayList<ScheduledStop>(count)
-                for (i in 0 until count) {
-                    val depSec = buf.int
-                    val tripIdx = buf.short.toInt() and 0xFFFF
-                    val platIdx = buf.get().toInt() and 0xFF
-                    list.add(ScheduledStop(depSec, tripIdx, platIdx))
-                }
-                list
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-
-        synchronized(stationScheduleCache) {
-            if (stationScheduleCache.size >= 8) {
-                val eldestKey = stationScheduleCache.keys.firstOrNull()
-                if (eldestKey != null) stationScheduleCache.remove(eldestKey)
-            }
-            stationScheduleCache[stationId] = result
-        }
+        stationScheduleCache[stationId]?.let { return it }
+        val result = RailAssets.readStops(bundles.openAsset("schedules/$stationId.bin"))
+        if (stationScheduleCache.size >= 8) stationScheduleCache.remove(stationScheduleCache.keys.first())
+        stationScheduleCache[stationId] = result
         return result
     }
 
     private suspend fun fetchRtFeedIfNeeded(
         meta: RailMetadata,
+        routeIds: Set<String>,
         forceRefresh: Boolean,
         nowEpochSec: Long,
         onError: (String) -> Unit,
@@ -197,7 +174,6 @@ class RailRepository private constructor(private val appContext: Context) {
                     current
                 } else {
                     val bytes = conn.inputStream.use { it.readBytes() }
-                    val routeIds = cachedRouteIds ?: meta.routes.mapTo(HashSet()) { it.id }
                     val parsed = GtfsRtParser.parseRailFeed(bytes, routeIds, meta.platforms.keys)
                     cachedRtFeed = parsed
                     cachedRtFetchedEpochSec = System.currentTimeMillis() / 1000L
@@ -212,10 +188,62 @@ class RailRepository private constructor(private val appContext: Context) {
         }
     }
 
-    private fun loadMetadataFromAssets(): RailMetadata {
-        val jsonText = appContext.assets.open("rail_meta.json").bufferedReader(Charsets.UTF_8).use {
-            it.readText()
+    companion object {
+        const val TRANSLINK_TRIP_UPDATES_URL =
+            "https://gtfsrt.api.translink.com.au/api/realtime/SEQ/TripUpdates"
+        private const val RT_CACHE_TTL_SEC = 60L
+
+        @Volatile
+        private var instance: RailRepository? = null
+
+        fun getInstance(context: Context): RailRepository {
+            return instance ?: synchronized(this) {
+                instance ?: RailRepository(GtfsBundleManager.from(context.applicationContext)).also { instance = it }
+            }
         }
+    }
+}
+
+internal object RailAssets {
+    fun readTrips(input: InputStream): Pair<List<RailTrip>, Map<String, Int>> {
+        val list = ArrayList<RailTrip>(18000)
+        val map = HashMap<String, Int>(24000)
+        input.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (line.isBlank()) return@forEach
+                val parts = line.split('\t')
+                require(parts.size == 5 && list.size < 65535)
+                val tripId = parts[0]
+                map[tripId] = list.size
+                list.add(
+                    RailTrip(
+                        tripId = tripId,
+                        routeIndex = parts[1].toInt(),
+                        serviceIndex = parts[2].toInt(),
+                        directionId = parts[3].toInt(),
+                        headsign = parts[4],
+                    )
+                )
+            }
+        }
+        return list to map
+    }
+
+    fun readStops(input: InputStream): List<ScheduledStop> {
+        val bytes = input.use { it.readBytes() }
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val count = buf.int
+        require(count * 7L == buf.remaining().toLong())
+        return List(count) {
+            val depSec = buf.int
+            val tripIdx = buf.short.toInt() and 0xFFFF
+            val platIdx = buf.get().toInt() and 0xFF
+            ScheduledStop(depSec, tripIdx, platIdx)
+        }
+    }
+
+    fun readMetadata(input: InputStream): RailMetadata {
+        val jsonText = input.bufferedReader().use { it.readText() }
         val root = JSONObject(jsonText)
 
         val stationsArr = root.getJSONArray("stations")
@@ -301,20 +329,5 @@ class RailRepository private constructor(private val appContext: Context) {
             services = services,
             fallbackTemplates = fallbacks,
         )
-    }
-
-    companion object {
-        const val TRANSLINK_TRIP_UPDATES_URL =
-            "https://gtfsrt.api.translink.com.au/api/realtime/SEQ/TripUpdates"
-        private const val RT_CACHE_TTL_SEC = 60L
-
-        @Volatile
-        private var instance: RailRepository? = null
-
-        fun getInstance(context: Context): RailRepository {
-            return instance ?: synchronized(this) {
-                instance ?: RailRepository(context.applicationContext).also { instance = it }
-            }
-        }
     }
 }
