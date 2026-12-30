@@ -57,6 +57,8 @@
                 <action android:name="com.brisbane.trainwidget.ACTION_REVERSE_DIRECTION" />
                 <action android:name="com.brisbane.trainwidget.ACTION_CLEAR_DESTINATION" />
                 <action android:name="com.brisbane.trainwidget.ACTION_LINE_PAGE" />
+                <action android:name="com.brisbane.trainwidget.PREV_FAVOURITES" />
+                <action android:name="com.brisbane.trainwidget.NEXT_FAVOURITES" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

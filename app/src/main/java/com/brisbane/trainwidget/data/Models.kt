@@ -161,6 +161,12 @@ data class WidgetConfig(
         const val FAVOURITES_PER_PAGE = 2
     }
 
+    val visibleFavouriteIndices: IntRange
+        get() {
+            val start = favouritePage * FAVOURITES_PER_PAGE
+            return start until minOf(start + FAVOURITES_PER_PAGE, favourites.size)
+        }
+
     fun moveFavouritePage(delta: Int): WidgetConfig {
         val lastPage = favourites.lastIndex.coerceAtLeast(0) / FAVOURITES_PER_PAGE
         return copy(favouritePage = (favouritePage + delta).coerceIn(0, lastPage))

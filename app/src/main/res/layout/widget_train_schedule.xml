@@ -214,7 +214,9 @@
 
         <ImageButton
             android:id="@+id/btnFavouritePrev"
-            android:layout_width="28dp"
+            android:layout_width="36dp"
+            android:clickable="true"
+            android:focusable="true"
             android:layout_height="28dp"
             android:background="@android:color/transparent"
             android:contentDescription="@string/prev_favourites"
@@ -222,16 +224,19 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_chevron_left" />
 
-        <LinearLayout
-            android:id="@+id/favouriteRoutes"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="horizontal" />
+        <include
+            android:id="@+id/favouriteFirst"
+            layout="@layout/widget_favourite" />
+
+        <include
+            android:id="@+id/favouriteSecond"
+            layout="@layout/widget_favourite" />
 
         <ImageButton
             android:id="@+id/btnFavouriteNext"
-            android:layout_width="28dp"
+            android:layout_width="36dp"
+            android:clickable="true"
+            android:focusable="true"
             android:layout_height="28dp"
             android:background="@android:color/transparent"
             android:contentDescription="@string/next_favourites"

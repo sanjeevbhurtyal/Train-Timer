@@ -5,6 +5,24 @@ import org.junit.Test
 
 class WidgetConfigTest {
     @Test
+    fun arrowsShowTheMatchingShortcutsInBothDirections() {
+        val routes = List(5) { FavouriteRoute("A", "B$it") }
+        var widget = WidgetConfig(1, "A", "X", emptySet(), favourites = routes)
+        fun visible() = widget.visibleFavouriteIndices.map { widget.selectFavourite(it).destinationStationId }
+
+        assertEquals(listOf("B0", "B1"), visible())
+        widget = widget.moveFavouritePage(1)
+        assertEquals(listOf("B2", "B3"), visible())
+        widget = widget.moveFavouritePage(1)
+        assertEquals(listOf("B4"), visible())
+        widget = widget.moveFavouritePage(-1)
+        assertEquals(listOf("B2", "B3"), visible())
+        widget = widget.moveFavouritePage(-1)
+        assertEquals(listOf("B0", "B1"), visible())
+        assertEquals("X", widget.destinationStationId)
+    }
+
+    @Test
     fun favouritePagesStopAtBothEndsAndKeepTheRoute() {
         val routes = List(5) { FavouriteRoute("A", "B$it") }
         val config = WidgetConfig(1, "A", "X", emptySet(), favourites = routes)

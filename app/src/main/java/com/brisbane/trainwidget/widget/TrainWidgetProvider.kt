@@ -156,11 +156,31 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            ACTION_LEAVE_TIME, ACTION_TOGGLE_FAVOURITE, ACTION_SELECT_FAVOURITE, ACTION_FAVOURITE_PAGE -> {
+            ACTION_PREV_FAVOURITES, ACTION_NEXT_FAVOURITES -> {
+                if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val updated = current.moveFavouritePage(if (action == ACTION_NEXT_FAVOURITES) 1 else -1)
+                if (current == updated) return
+                WidgetPrefs.saveWidgetConfig(context, updated)
+                val pendingResult = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    try {
+                        val theme = WidgetTheme(context)
+                        val views = RemoteViews(context.packageName, theme.layout)
+                        bindFavourites(views, theme, updated)
+                        if (updated == WidgetPrefs.getWidgetConfig(context, widgetId)) {
+                            manager.partiallyUpdateAppWidget(widgetId, views)
+                        }
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
+            ACTION_LEAVE_TIME, ACTION_TOGGLE_FAVOURITE, ACTION_SELECT_FAVOURITE -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 val current = WidgetPrefs.getWidgetConfig(context, widgetId)
                 val updated = when (action) {
-                    ACTION_FAVOURITE_PAGE -> current.moveFavouritePage(intent.getIntExtra(EXTRA_PAGE_DELTA, 0))
                     ACTION_TOGGLE_FAVOURITE -> current.toggleFavourite()
                     ACTION_SELECT_FAVOURITE -> current.selectFavourite(intent.getIntExtra(EXTRA_FAVOURITE, -1))
                     else -> current
@@ -260,7 +280,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
         private const val ACTION_LOAD_MORE = "com.brisbane.trainwidget.LOAD_MORE"
         private const val ACTION_LEAVE_TIME = "com.brisbane.trainwidget.LEAVE_TIME"
         private const val ACTION_TOGGLE_FAVOURITE = "com.brisbane.trainwidget.TOGGLE_FAVOURITE"
-        private const val ACTION_FAVOURITE_PAGE = "com.brisbane.trainwidget.FAVOURITE_PAGE"
+        private const val ACTION_PREV_FAVOURITES = "com.brisbane.trainwidget.PREV_FAVOURITES"
+        private const val ACTION_NEXT_FAVOURITES = "com.brisbane.trainwidget.NEXT_FAVOURITES"
         private const val ACTION_SELECT_FAVOURITE = "com.brisbane.trainwidget.SELECT_FAVOURITE"
         private const val EXTRA_FAVOURITE = "extra_favourite"
         const val ACTION_REFRESH = "com.brisbane.trainwidget.ACTION_REFRESH"
@@ -382,8 +403,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 else -> 2 * chipsPerRow
             }
 
-            val layout = if (theme.dark) R.layout.widget_train_schedule_dark else R.layout.widget_train_schedule
-            val views = RemoteViews(context.packageName, layout)
+            val views = RemoteViews(context.packageName, theme.layout)
             theme.applyTo(views)
             views.setOnClickPendingIntent(
                 R.id.btnWidgetTheme,
@@ -461,46 +481,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 R.id.btnFavourite,
                 broadcastPending(context, appWidgetId * 100 + 10, ACTION_TOGGLE_FAVOURITE, appWidgetId),
             )
-            views.removeAllViews(R.id.favouriteRoutes)
-            views.setViewVisibility(R.id.favouriteBar, if (config.favourites.isEmpty()) View.GONE else View.VISIBLE)
-            if (config.favourites.isNotEmpty()) {
-                val pageSize = WidgetConfig.FAVOURITES_PER_PAGE
-                val start = config.favouritePage * pageSize
-                views.setViewVisibility(R.id.btnFavouritePrev, if (start > 0) View.VISIBLE else View.GONE)
-                views.setViewVisibility(
-                    R.id.btnFavouriteNext,
-                    if (start + pageSize < config.favourites.size) View.VISIBLE else View.GONE,
-                )
-                views.setOnClickPendingIntent(
-                    R.id.btnFavouritePrev,
-                    broadcastPending(context, appWidgetId * 100 + 14, ACTION_FAVOURITE_PAGE, appWidgetId) {
-                        putExtra(EXTRA_PAGE_DELTA, -1)
-                    },
-                )
-                views.setOnClickPendingIntent(
-                    R.id.btnFavouriteNext,
-                    broadcastPending(context, appWidgetId * 100 + 15, ACTION_FAVOURITE_PAGE, appWidgetId) {
-                        putExtra(EXTRA_PAGE_DELTA, 1)
-                    },
-                )
-                val stations = RailRepository.getInstance(context).getMetadata().stationById
-                for (index in start until minOf(start + pageSize, config.favourites.size)) {
-                    val route = config.favourites[index]
-                    val from = stations[route.from]?.name ?: route.from
-                    val to = stations[route.to]?.name ?: route.to
-                    val shortcut = RemoteViews(context.packageName, R.layout.widget_favourite)
-                    shortcut.setInt(R.id.favouriteRoute, "setBackgroundResource", theme.pill)
-                    shortcut.setTextColor(R.id.favouriteRoute, theme.accent)
-                    shortcut.setTextViewText(R.id.favouriteRoute, context.getString(R.string.favourite_route, from, to))
-                    shortcut.setOnClickPendingIntent(
-                        R.id.favouriteRoute,
-                        broadcastPending(context, appWidgetId * 100 + 11 + (index - start), ACTION_SELECT_FAVOURITE, appWidgetId) {
-                            putExtra(EXTRA_FAVOURITE, index)
-                        },
-                    )
-                    views.addView(R.id.favouriteRoutes, shortcut)
-                }
-            }
+            bindFavourites(views, theme, config)
+            if (WidgetPrefs.getWidgetConfig(context, appWidgetId) != config) return
 
             // Click handlers
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -705,6 +687,48 @@ class TrainWidgetProvider : AppWidgetProvider() {
             if (theme.dark != WidgetPrefs.isDarkMode(context)) return
             appWidgetManager.updateAppWidget(appWidgetId, views)
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.departuresContainer)
+        }
+
+        private suspend fun bindFavourites(views: RemoteViews, theme: WidgetTheme, config: WidgetConfig) {
+            val context = theme.context
+            val id = config.appWidgetId
+            val indices = config.visibleFavouriteIndices
+            views.setViewVisibility(R.id.favouriteBar, if (indices.isEmpty()) View.GONE else View.VISIBLE)
+            if (indices.isEmpty()) return
+
+            views.setViewVisibility(R.id.btnFavouritePrev, if (indices.first > 0) View.VISIBLE else View.GONE)
+            views.setViewVisibility(
+                R.id.btnFavouriteNext,
+                if (indices.last < config.favourites.lastIndex) View.VISIBLE else View.GONE,
+            )
+            views.setOnClickPendingIntent(
+                R.id.btnFavouritePrev,
+                broadcastPending(context, id * 100 + 14, ACTION_PREV_FAVOURITES, id),
+            )
+            views.setOnClickPendingIntent(
+                R.id.btnFavouriteNext,
+                broadcastPending(context, id * 100 + 15, ACTION_NEXT_FAVOURITES, id),
+            )
+            val stations = RailRepository.getInstance(context).getMetadata().stationById
+            val slots = intArrayOf(R.id.favouriteFirst, R.id.favouriteSecond)
+            for ((slot, viewId) in slots.withIndex()) {
+                val index = indices.first + slot
+                views.setViewVisibility(viewId, if (index in indices) View.VISIBLE else View.GONE)
+                if (index !in indices) continue
+                val route = config.favourites[index]
+                val from = stations[route.from]?.name ?: route.from
+                val to = stations[route.to]?.name ?: route.to
+                views.setInt(viewId, "setBackgroundResource", theme.pill)
+                views.setTextColor(viewId, theme.accent)
+                views.setTextViewText(viewId, context.getString(R.string.favourite_route, from, to))
+                views.setOnClickPendingIntent(
+                    viewId,
+                    broadcastPending(context, id * 100 + 11 + slot, ACTION_SELECT_FAVOURITE, id) {
+                        data = Uri.parse("widget://favourites/$id/$index")
+                        putExtra(EXTRA_FAVOURITE, index)
+                    },
+                )
+            }
         }
 
         private fun leavePending(context: Context, appWidgetId: Int) =

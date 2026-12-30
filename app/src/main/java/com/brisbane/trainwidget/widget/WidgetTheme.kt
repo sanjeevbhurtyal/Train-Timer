@@ -7,6 +7,7 @@ import com.brisbane.trainwidget.data.WidgetPrefs
 
 // The launcher inflates RemoteViews with its own night mode. Send explicit colours and drawables.
 internal class WidgetTheme(val context: Context, val dark: Boolean = WidgetPrefs.isDarkMode(context)) {
+    val layout = if (dark) R.layout.widget_train_schedule_dark else R.layout.widget_train_schedule
     val accent = context.getColor(if (dark) R.color.widget_dark_accent else R.color.widget_light_accent)
     val surface = context.getColor(if (dark) R.color.widget_dark_surface else R.color.widget_light_surface)
     val primary = context.getColor(if (dark) R.color.widget_dark_primary else R.color.widget_light_primary)
