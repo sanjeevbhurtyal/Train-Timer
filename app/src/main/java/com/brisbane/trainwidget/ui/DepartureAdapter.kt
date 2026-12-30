@@ -9,25 +9,63 @@ import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.Departure
 import com.brisbane.trainwidget.data.GtfsScheduleEngine
 import com.brisbane.trainwidget.databinding.ItemDepartureBinding
+import com.google.android.material.button.MaterialButton
 
-class DepartureAdapter : RecyclerView.Adapter<DepartureAdapter.ViewHolder>() {
+internal class DeparturePage {
+    var limit = DepartureAdapter.PAGE_SIZE
+    var items: List<Departure> = emptyList()
+    val rowCount: Int get() = minOf(items.size, limit + 1)
+    fun isFooter(position: Int) = position == limit && items.size > limit
+    fun loadMore() {
+        limit += DepartureAdapter.PAGE_SIZE
+    }
+}
 
-    private var items: List<Departure> = emptyList()
+class DepartureAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    companion object {
+        const val PAGE_SIZE = 10
+        private const val LOAD_MORE = 1
+    }
+
+    private val page = DeparturePage()
+
+    var limit: Int
+        get() = page.limit
+        set(value) {
+            page.limit = value
+            notifyDataSetChanged()
+        }
 
     fun submitList(newItems: List<Departure>) {
-        items = newItems
+        page.items = newItems
         notifyDataSetChanged()
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == LOAD_MORE) {
+            val button = MaterialButton(parent.context).apply {
+                setText(R.string.load_more)
+                setOnClickListener {
+                    val footer = page.limit
+                    if (!page.isFooter(footer)) return@setOnClickListener
+                    page.loadMore()
+                    notifyItemChanged(footer)
+                    notifyItemRangeInserted(footer + 1, page.rowCount - footer - 1)
+                }
+            }
+            return object : RecyclerView.ViewHolder(button) {}
+        }
         val binding = ItemDepartureBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ViewHolder(binding)
     }
 
-    override fun getItemCount(): Int = items.size
+    override fun getItemCount(): Int = page.rowCount
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(items[position])
+    override fun getItemViewType(position: Int): Int = if (page.isFooter(position)) LOAD_MORE else 0
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        if (holder is ViewHolder) holder.bind(page.items[position])
     }
 
     class ViewHolder(private val binding: ItemDepartureBinding) : RecyclerView.ViewHolder(binding.root) {

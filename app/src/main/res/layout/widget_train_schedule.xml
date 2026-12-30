@@ -26,6 +26,7 @@
             android:orientation="horizontal">
 
             <ImageView
+                android:id="@+id/widgetTrainIcon"
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:contentDescription="@string/app_name"
@@ -63,6 +64,7 @@
 
         <!-- Status badge -->
         <LinearLayout
+            android:id="@+id/widgetStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="4dp"
@@ -158,6 +160,7 @@
                 android:fontFamily="sans-serif-medium" />
 
             <ImageView
+                android:id="@+id/widgetDropDown"
                 android:layout_width="16dp"
                 android:layout_height="16dp"
                 android:contentDescription="@null"
@@ -201,12 +204,41 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/favouriteRoutes"
+        android:id="@+id/favouriteBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:visibility="gone" />
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btnFavouritePrev"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/prev_favourites"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_chevron_left" />
+
+        <LinearLayout
+            android:id="@+id/favouriteRoutes"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal" />
+
+        <ImageButton
+            android:id="@+id/btnFavouriteNext"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/next_favourites"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_chevron_right" />
+    </LinearLayout>
 
     <Chronometer
         android:id="@+id/walkCountdown"
@@ -252,6 +284,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/widgetLinesLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.01"
@@ -331,23 +364,48 @@
     </LinearLayout>
 
     <!-- Upcoming Departures -->
-    <TextView
-        android:id="@+id/tvDeparturesHeader"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="1dp"
-        android:letterSpacing="0.01"
-        android:text="@string/upcoming_departures"
-        android:textColor="@color/text_tertiary"
-        android:textSize="9.5sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <LinearLayout
+        <TextView
+            android:id="@+id/tvDeparturesHeader"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:letterSpacing="0.01"
+            android:text="@string/upcoming_departures"
+            android:textColor="@color/text_tertiary"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnWidgetTheme"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:text="@string/dark_mode"
+            android:textColor="@color/eucalyptus"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ListView
         android:id="@+id/departuresContainer"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:scrollbars="vertical" />
 
     <TextView
         android:id="@+id/tvEmptyState"

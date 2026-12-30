@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_app">#101117</color>
+    <color name="bg_surface">@color/dark_bg_surface</color>
+    <color name="bg_surface_elevated">@color/dark_bg_surface_elevated</color>
+    <color name="bg_selected">@color/dark_bg_selected</color>
+    <color name="border_subtle">@color/widget_dark_divider</color>
+    <color name="text_primary">@color/widget_dark_primary</color>
+    <color name="text_secondary">@color/widget_dark_secondary</color>
+    <color name="text_tertiary">@color/widget_dark_tertiary</color>
+    <color name="eucalyptus">@color/dark_eucalyptus</color>
+    <color name="on_primary">#142151</color>
+    <color name="accent_blue">@color/widget_dark_accent</color>
+    <color name="status_live">@color/widget_dark_live</color>
+    <color name="status_sched">@color/widget_dark_scheduled</color>
+    <color name="status_late">@color/widget_dark_late</color>
+    <color name="status_cancelled">@color/widget_dark_cancelled</color>
+</resources>

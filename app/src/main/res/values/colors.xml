@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg_app">#F3F5F0</color>
-    <color name="bg_surface">#FCFCF8</color>
-    <color name="bg_surface_elevated">#E6EDE7</color>
-    <color name="bg_selected">#D3E8DC</color>
+    <color name="bg_surface">@color/light_bg_surface</color>
+    <color name="bg_surface_elevated">@color/light_bg_surface_elevated</color>
+    <color name="bg_selected">@color/light_bg_selected</color>
     <color name="border_subtle">#D8E0D9</color>
     <color name="text_primary">#192B25</color>
     <color name="text_secondary">#435951</color>
     <color name="text_tertiary">#52675F</color>
-    <color name="eucalyptus">#1F634F</color>
+    <color name="eucalyptus">@color/light_eucalyptus</color>
     <color name="accent_blue">#366075</color>
     <color name="status_live">#176347</color>
     <color name="status_sched">#53645E</color>
     <color name="status_late">#92430D</color>
     <color name="status_cancelled">#A03332</color>
+    <color name="on_primary">#FFFFFF</color>
     <color name="white">#FFFFFF</color>
 </resources>

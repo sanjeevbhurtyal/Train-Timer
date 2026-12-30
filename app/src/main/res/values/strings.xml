@@ -10,7 +10,12 @@
     <string name="next_by_line">Next by line</string>
     <string name="lines_filter_header">Lines</string>
     <string name="all_lines_short">All</string>
+    <string name="load_more">Load More</string>
     <string name="upcoming_departures">Upcoming departures</string>
+    <string name="dark_mode">Dark mode</string>
+    <string name="light_mode">Light mode</string>
+    <string name="switch_dark">Switch to dark mode</string>
+    <string name="switch_light">Switch to light mode</string>
     <string name="pin_widget">Add widget</string>
     <string name="save_widget">Save widget</string>
     <string name="all_lines">All Lines</string>
@@ -23,6 +28,11 @@
     <string name="any_destination_option">Any destination (all services)</string>
     <string name="reverse_direction">Reverse direction</string>
     <string name="clear_destination">Clear destination</string>
+    <string name="prev_favourites">Previous favourites</string>
+    <string name="next_favourites">Next favourites</string>
+    <string name="add_favourite">Add favourite</string>
+    <string name="remove_favourite">Remove favourite</string>
+    <string name="favourite_route">★ %1$s → %2$s</string>
     <string name="prev_lines">Previous lines</string>
     <string name="next_lines">Next lines</string>
     <string name="destination_label">Destination (optional)</string>

@@ -55,11 +55,27 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTheme"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="6dp"
+            android:text="@string/dark_mode"
+            android:textColor="@color/eucalyptus"
+            android:textSize="12sp"
+            app:icon="@drawable/ic_theme"
+            app:iconPadding="4dp"
+            app:iconSize="16dp" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPinWidget"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:backgroundTint="@color/bg_surface_elevated"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
             android:text="@string/pin_widget"
             android:textColor="@color/eucalyptus"
             android:textSize="12sp"
@@ -116,6 +132,17 @@
                 android:src="@drawable/ic_arrow_drop_down" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/btnMainFavourite"
+            android:layout_width="40dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_action_pill"
+            android:gravity="center"
+            android:textColor="@color/eucalyptus"
+            android:textSize="21sp"
+            android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/btnMainReverse"
             android:layout_width="36dp"
@@ -138,6 +165,22 @@
             android:src="@drawable/ic_close"
             android:visibility="gone" />
     </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/favouriteScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/mainFavourites"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefresh"

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="light_bg_surface">#FCFCF8</color>
+    <color name="light_bg_surface_elevated">#E6EDE7</color>
+    <color name="light_bg_selected">#D3E8DC</color>
+    <color name="light_eucalyptus">#1F634F</color>
+    <color name="dark_bg_surface">#191B23</color>
+    <color name="dark_bg_surface_elevated">#272A36</color>
+    <color name="dark_bg_selected">#343B60</color>
+    <color name="dark_eucalyptus">#B8C5FF</color>
+    <color name="widget_light_surface">#FFFFFF</color>
+    <color name="widget_dark_surface">@color/dark_bg_surface</color>
+    <color name="widget_light_pill">#EFF3F9</color>
+    <color name="widget_dark_pill">@color/dark_bg_surface_elevated</color>
+    <color name="widget_light_selected">#DFEBFF</color>
+    <color name="widget_dark_selected">@color/dark_bg_selected</color>
+    <color name="widget_light_accent">#1855B5</color>
+    <color name="widget_dark_accent">@color/dark_eucalyptus</color>
+    <color name="widget_light_primary">#10213D</color>
+    <color name="widget_dark_primary">#F8F9FF</color>
+    <color name="widget_light_secondary">#465975</color>
+    <color name="widget_dark_secondary">#D0D4E3</color>
+    <color name="widget_light_tertiary">#536782</color>
+    <color name="widget_dark_tertiary">#B8BED3</color>
+    <color name="widget_light_sync">#1855B5</color>
+    <color name="widget_dark_sync">@color/widget_dark_accent</color>
+    <color name="widget_light_live">#006B50</color>
+    <color name="widget_dark_live">#85D6FF</color>
+    <color name="widget_light_scheduled">#465975</color>
+    <color name="widget_dark_scheduled">@color/widget_dark_secondary</color>
+    <color name="widget_light_late">#984700</color>
+    <color name="widget_dark_late">#FFCA83</color>
+    <color name="widget_light_cancelled">#B1223C</color>
+    <color name="widget_dark_cancelled">#FFABB8</color>
+    <color name="widget_light_divider">#DDE5F0</color>
+    <color name="widget_dark_divider">#393D4C</color>
+</resources>

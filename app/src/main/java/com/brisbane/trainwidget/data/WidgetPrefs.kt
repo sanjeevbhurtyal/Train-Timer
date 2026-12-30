@@ -1,5 +1,6 @@
 package com.brisbane.trainwidget.data
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 
@@ -8,12 +9,19 @@ import android.content.SharedPreferences
  */
 object WidgetPrefs {
     private const val PREFS_NAME = "brisbane_train_widget_prefs"
+    private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_DEFAULT_STATION = "default_station_id"
     private const val KEY_RECENT_DESTINATIONS = "recent_destination_ids"
     const val DEFAULT_STATION_ID = "place_censta" // Central station
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isDarkMode(context: Context): Boolean = prefs(context).getBoolean(KEY_DARK_MODE, false)
+
+    fun setDarkMode(context: Context, dark: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DARK_MODE, dark).apply()
+    }
 
     fun getDefaultStationId(context: Context): String =
         prefs(context).getString(KEY_DEFAULT_STATION, DEFAULT_STATION_ID) ?: DEFAULT_STATION_ID
@@ -35,6 +43,12 @@ object WidgetPrefs {
 
     fun getWidgetConfig(context: Context, appWidgetId: Int): WidgetConfig {
         val p = prefs(context)
+        // Before a widget exists, the app saves favourites under INVALID_APPWIDGET_ID.
+        val favouriteSource = if (p.contains(favouritesKey(appWidgetId))) {
+            appWidgetId
+        } else {
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        }
         val stationId = p.getString(stationKey(appWidgetId), null) ?: getDefaultStationId(context)
         val destId = p.getString(destStationKey(appWidgetId), null)?.takeIf { it.isNotEmpty() && it != stationId }
         val lines = p.getStringSet(linesKey(appWidgetId), emptySet())?.toSet() ?: emptySet()
@@ -49,16 +63,32 @@ object WidgetPrefs {
             linePage = linePage,
             walkMinutes = p.getInt(walkKey(appWidgetId), 0),
             carMinutes = p.getInt(carKey(appWidgetId), 0),
-            favourites = p.getString(favouritesKey(appWidgetId), null)
+            favouritePage = p.getInt(favouritePageKey(appWidgetId), 0),
+            favourites = p.getString(favouritesKey(favouriteSource), null)
                 ?.split(",")?.filter { it.isNotEmpty() }?.map {
                     FavouriteRoute(it.substringBefore(">"), it.substringAfter(">"))
                 }.orEmpty(),
         )
     }
 
+    fun extraDepartures(context: Context, id: Int): Int = prefs(context).getInt(extraDeparturesKey(id), 0)
+
+    fun loadMoreDepartures(context: Context, id: Int, count: Int) {
+        prefs(context).edit().putInt(extraDeparturesKey(id), extraDepartures(context, id) + count).apply()
+    }
+
     fun saveWidgetConfig(context: Context, config: WidgetConfig) {
+        val previous = getWidgetConfig(context, config.appWidgetId)
         val cleanDest = config.destinationStationId?.takeIf { it.isNotEmpty() && it != config.stationId }
         prefs(context).edit()
+            .apply {
+                if (previous.stationId != config.stationId || previous.destinationStationId != cleanDest ||
+                    previous.selectedLineCodes != config.selectedLineCodes
+                ) {
+                    remove(extraDeparturesKey(config.appWidgetId))
+                }
+            }
+            .putInt(favouritePageKey(config.appWidgetId), config.favouritePage)
             .putString(favouritesKey(config.appWidgetId), config.favourites.joinToString(",") { "${it.from}>${it.to}" })
             .putInt(walkKey(config.appWidgetId), config.walkMinutes)
             .putInt(carKey(config.appWidgetId), config.carMinutes)
@@ -72,6 +102,8 @@ object WidgetPrefs {
 
     fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
         prefs(context).edit()
+            .remove(extraDeparturesKey(appWidgetId))
+            .remove(favouritePageKey(appWidgetId))
             .remove(favouritesKey(appWidgetId))
             .remove(walkKey(appWidgetId))
             .remove(carKey(appWidgetId))
@@ -85,6 +117,8 @@ object WidgetPrefs {
 
     private fun walkKey(id: Int) = "widget_${id}_travel_minutes" // Keep the original travel time.
     private fun carKey(id: Int) = "widget_${id}_car_minutes"
+    private fun extraDeparturesKey(id: Int) = "widget_${id}_extra_departures"
+    private fun favouritePageKey(id: Int) = "widget_${id}_favourite_page"
     private fun favouritesKey(id: Int) = "widget_${id}_favourites"
     private fun stationKey(id: Int) = "widget_${id}_station"
     private fun destStationKey(id: Int) = "widget_${id}_dest_station"

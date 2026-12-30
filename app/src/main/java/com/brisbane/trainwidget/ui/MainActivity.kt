@@ -22,6 +22,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.brisbane.trainwidget.R
+import com.brisbane.trainwidget.TrainApplication
+import com.brisbane.trainwidget.data.FavouriteRoute
 import com.brisbane.trainwidget.data.GtfsScheduleEngine
 import com.brisbane.trainwidget.data.LineNextSummary
 import com.brisbane.trainwidget.data.RailRepository
@@ -32,23 +34,30 @@ import com.brisbane.trainwidget.databinding.ActivityMainBinding
 import com.brisbane.trainwidget.databinding.ItemStationBinding
 import com.brisbane.trainwidget.widget.GtfsUpdateWorker
 import com.brisbane.trainwidget.widget.TrainWidgetProvider
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val adapter = DepartureAdapter()
+    private var boardJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
 
+    private var favouriteWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var currentStationId: String = WidgetPrefs.DEFAULT_STATION_ID
     private var destinationStationId: String? = null
     private var selectedLineFilter: String? = null
+    private val selectedLineCodes: Set<String>
+        get() = selectedLineFilter?.split(",")?.toSet().orEmpty()
+
     private var allStations: List<Station> = emptyList()
 
     private val autoRefreshRunnable = object : Runnable {
         override fun run() {
-            loadBoard(forceRefreshRt = false, silent = true)
+            loadBoard(forceRefreshRt = false, silent = true, resetPage = false)
             handler.postDelayed(this, 30_000L)
         }
     }
@@ -59,20 +68,31 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         GtfsUpdateWorker.schedulePeriodic(this)
 
-        currentStationId = intent.getStringExtra(EXTRA_STATION_ID)
-            ?: WidgetPrefs.getDefaultStationId(this)
-        destinationStationId = intent.getStringExtra(EXTRA_DEST_STATION_ID)
+        val state = savedInstanceState ?: intent.extras
+        currentStationId = state?.getString(EXTRA_STATION_ID) ?: WidgetPrefs.getDefaultStationId(this)
+        destinationStationId = state?.getString(EXTRA_DEST_STATION_ID)
             ?.takeIf { it.isNotEmpty() && it != currentStationId }
-        selectedLineFilter = intent.getStringExtra(EXTRA_LINE_CODE)
-            ?.takeIf { it.isNotEmpty() }
+        selectedLineFilter = state?.getString(EXTRA_LINE_CODE)?.takeIf { it.isNotEmpty() }
 
+        val dark = WidgetPrefs.isDarkMode(this)
+        binding.btnTheme.setText(if (dark) R.string.light_mode else R.string.dark_mode)
+        binding.btnTheme.contentDescription = getString(if (dark) R.string.switch_light else R.string.switch_dark)
+        binding.btnTheme.tooltipText = binding.btnTheme.contentDescription
+        binding.btnTheme.setOnClickListener {
+            (application as TrainApplication).setDarkMode(!dark)
+            TrainWidgetProvider.updateAllWidgets(applicationContext, allowNetwork = false)
+        }
+
+        adapter.limit = savedInstanceState?.getInt(STATE_LIMIT) ?: DepartureAdapter.PAGE_SIZE
+        adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         binding.rvDepartures.layoutManager = LinearLayoutManager(this)
         binding.rvDepartures.adapter = adapter
 
         binding.swipeRefresh.setColorSchemeColors(getColor(R.color.eucalyptus))
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.bg_surface_elevated))
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ -> binding.rvDepartures.canScrollVertically(-1) }
         binding.swipeRefresh.setOnRefreshListener {
-            loadBoard(forceRefreshRt = true, silent = false)
+            loadBoard(forceRefreshRt = true, silent = false, resetPage = false)
         }
 
         binding.stationHeaderButton.setOnClickListener { showStationPickerDialog(forDestination = false) }
@@ -94,16 +114,38 @@ class MainActivity : AppCompatActivity() {
             selectedLineFilter = null
             loadBoard(forceRefreshRt = false, silent = true)
         }
+        binding.btnMainFavourite.setOnClickListener {
+            val route = FavouriteRoute(currentStationId, destinationStationId ?: return@setOnClickListener)
+            val updated = WidgetPrefs.getWidgetConfig(this, favouriteWidgetId).toggleFavourite(route)
+            WidgetPrefs.saveWidgetConfig(this, updated)
+            if (favouriteWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                TrainWidgetProvider.updateSingleWidget(applicationContext, favouriteWidgetId)
+            }
+            renderFavourites()
+            if (route in updated.favourites) {
+                binding.favouriteScroll.post { binding.favouriteScroll.fullScroll(View.FOCUS_RIGHT) }
+            }
+        }
         binding.btnPinWidget.setOnClickListener { requestPinWidget() }
 
         lifecycleScope.launch {
             allStations = RailRepository.getInstance(this@MainActivity).getMetadata().stations
-            loadBoard(forceRefreshRt = false, silent = false)
+            renderFavourites()
+            loadBoard(forceRefreshRt = false, silent = false, resetPage = false)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_LIMIT, adapter.limit)
+        outState.putString(EXTRA_STATION_ID, currentStationId)
+        outState.putString(EXTRA_DEST_STATION_ID, destinationStationId)
+        outState.putString(EXTRA_LINE_CODE, selectedLineFilter)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         val stationExtra = intent.getStringExtra(EXTRA_STATION_ID)
         val destExtra = intent.getStringExtra(EXTRA_DEST_STATION_ID)
         val lineExtra = intent.getStringExtra(EXTRA_LINE_CODE)
@@ -117,6 +159,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val ids = AppWidgetManager.getInstance(this)
+            .getAppWidgetIds(ComponentName(this, TrainWidgetProvider::class.java))
+        val source = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        favouriteWidgetId = ids.firstOrNull { it == source } ?: ids.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        renderFavourites()
         handler.removeCallbacks(autoRefreshRunnable)
         handler.postDelayed(autoRefreshRunnable, 30_000L)
     }
@@ -126,16 +173,22 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    private fun loadBoard(forceRefreshRt: Boolean, silent: Boolean) {
+    private fun loadBoard(forceRefreshRt: Boolean, silent: Boolean, resetPage: Boolean = true) {
+        boardJob?.cancel()
+        if (resetPage) {
+            renderFavourites()
+            adapter.limit = DepartureAdapter.PAGE_SIZE
+            binding.rvDepartures.scrollToPosition(0)
+        }
         if (!silent) binding.swipeRefresh.isRefreshing = true
-        lifecycleScope.launch {
+        boardJob = lifecycleScope.launch {
             val repo = RailRepository.getInstance(this@MainActivity)
             // First show instant bundled timetable if first load
             if (!silent) {
                 val quick = repo.getStationBoard(
                     stationId = currentStationId,
                     destinationStationId = destinationStationId,
-                    selectedLineCodes = selectedLineFilter?.let { setOf(it) } ?: emptySet(),
+                    selectedLineCodes = selectedLineCodes,
                     allowNetwork = false,
                 )
                 renderBoard(quick)
@@ -143,7 +196,7 @@ class MainActivity : AppCompatActivity() {
             val board = repo.getStationBoard(
                 stationId = currentStationId,
                 destinationStationId = destinationStationId,
-                selectedLineCodes = selectedLineFilter?.let { setOf(it) } ?: emptySet(),
+                selectedLineCodes = selectedLineCodes,
                 forceRefreshRt = forceRefreshRt,
                 allowNetwork = true,
             )
@@ -198,8 +251,8 @@ class MainActivity : AppCompatActivity() {
             binding.mainLineSummaryContainer.addView(buildLineCard(summary))
         }
 
-        val items = board.departures.take(40)
-        if (items.isEmpty()) {
+        adapter.submitList(board.departures)
+        if (board.departures.isEmpty()) {
             binding.tvMainEmpty.text = getString(
                 if (dest != null) R.string.no_direct_departures else R.string.no_departures
             )
@@ -208,7 +261,37 @@ class MainActivity : AppCompatActivity() {
         } else {
             binding.tvMainEmpty.visibility = View.GONE
             binding.rvDepartures.visibility = View.VISIBLE
-            adapter.submitList(items)
+        }
+    }
+
+    private fun renderFavourites() {
+        if (allStations.isEmpty()) return
+        val routes = WidgetPrefs.getWidgetConfig(this, favouriteWidgetId).favourites
+        val current = destinationStationId?.let { FavouriteRoute(currentStationId, it) }
+        val pinned = current in routes
+        binding.btnMainFavourite.visibility = if (current == null) View.GONE else View.VISIBLE
+        binding.btnMainFavourite.text = if (pinned) "★" else "☆"
+        binding.btnMainFavourite.contentDescription = getString(
+            if (pinned) R.string.remove_favourite else R.string.add_favourite
+        )
+
+        binding.favouriteScroll.visibility = if (routes.isEmpty()) View.GONE else View.VISIBLE
+        binding.mainFavourites.removeAllViews()
+        for (route in routes) {
+            val from = allStations.firstOrNull { it.id == route.from } ?: continue
+            val to = allStations.firstOrNull { it.id == route.to } ?: continue
+            val chip = Chip(this).apply {
+                text = getString(R.string.favourite_route, from.name, to.name)
+                setChipBackgroundColorResource(if (route == current) R.color.bg_selected else R.color.bg_surface_elevated)
+                setTextColor(getColor(R.color.eucalyptus))
+                setOnClickListener {
+                    currentStationId = route.from
+                    destinationStationId = route.to
+                    selectedLineFilter = null
+                    loadBoard(forceRefreshRt = false, silent = false)
+                }
+            }
+            binding.mainFavourites.addView(chip)
         }
     }
 
@@ -216,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val padH = (12 * density).toInt()
         val padV = (9 * density).toInt()
-        val isSelected = selectedLineFilter == summary.lineCode
+        val isSelected = summary.lineCode in selectedLineCodes
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -376,6 +459,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val STATE_LIMIT = "departure_limit"
         const val EXTRA_STATION_ID = "extra_station_id"
         const val EXTRA_DEST_STATION_ID = "extra_dest_station_id"
         const val EXTRA_LINE_CODE = "extra_line_code"

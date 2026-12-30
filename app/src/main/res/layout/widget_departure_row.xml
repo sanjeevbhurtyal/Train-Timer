@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/departureRow"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
@@ -17,8 +18,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp">
+        android:paddingHorizontal="3dp"
+        android:paddingVertical="5dp">
 
         <!-- Official colored line badge -->
         <FrameLayout
@@ -39,7 +40,7 @@
                 android:gravity="center"
                 android:text="CL"
                 android:textColor="@color/white"
-                android:textSize="9.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
 
@@ -71,7 +72,7 @@
                 android:maxLines="1"
                 android:text="Plat 3 · BRCL · 10:34 am"
                 android:textColor="@color/text_secondary"
-                android:textSize="9.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <!-- Countdown minutes & status -->
@@ -97,7 +98,7 @@
                 android:layout_height="wrap_content"
                 android:text="Live"
                 android:textColor="@color/status_live"
-                android:textSize="8.5sp"
+                android:textSize="11sp"
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
     </LinearLayout>

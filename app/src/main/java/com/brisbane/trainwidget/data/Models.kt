@@ -153,17 +153,25 @@ data class WidgetConfig(
     val showLineSummary: Boolean = true,
     val linePage: Int = 0,
     val favourites: List<FavouriteRoute> = emptyList(),
+    val favouritePage: Int = 0,
     val walkMinutes: Int = 0,
     val carMinutes: Int = 0,
 ) {
-    fun toggleFavourite(): WidgetConfig {
-        val route = FavouriteRoute(stationId, destinationStationId ?: return this)
-        val updated = when {
-            route in favourites -> favourites - route
-            favourites.size < 2 -> favourites + route
-            else -> return this
+    companion object {
+        const val FAVOURITES_PER_PAGE = 2
+    }
+
+    fun moveFavouritePage(delta: Int): WidgetConfig {
+        val lastPage = favourites.lastIndex.coerceAtLeast(0) / FAVOURITES_PER_PAGE
+        return copy(favouritePage = (favouritePage + delta).coerceIn(0, lastPage))
+    }
+
+    fun toggleFavourite(route: FavouriteRoute? = destinationStationId?.let { FavouriteRoute(stationId, it) }): WidgetConfig {
+        if (route == null) return this
+        if (route in favourites) {
+            return copy(favourites = favourites - route).moveFavouritePage(0)
         }
-        return copy(favourites = updated)
+        return copy(favourites = favourites + route, favouritePage = favourites.size / FAVOURITES_PER_PAGE)
     }
 
     fun selectFavourite(index: Int): WidgetConfig {
