@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -25,6 +26,7 @@ import com.brisbane.trainwidget.data.StationBoard
 import com.brisbane.trainwidget.data.WidgetConfig
 import com.brisbane.trainwidget.data.WidgetPrefs
 import com.brisbane.trainwidget.ui.DepartureAdapter
+import com.brisbane.trainwidget.ui.DeparturePage
 import com.brisbane.trainwidget.ui.DestinationPickerActivity
 import com.brisbane.trainwidget.ui.MainActivity
 import com.brisbane.trainwidget.ui.WidgetConfigActivity
@@ -42,19 +44,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
     ) {
         GtfsUpdateWorker.schedulePeriodic(context)
         TrainRefreshWorker.schedulePeriodic(context)
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                val repo = RailRepository.getInstance(context)
-                for ((idx, id) in appWidgetIds.withIndex()) {
-                    refreshWidget(context, appWidgetManager, repo, id, forceRefreshRt = idx == 0)
-                }
-            } catch (_: Exception) {
-                TrainRefreshWorker.enqueueImmediate(context, forceRefresh = true)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        // The periodic worker handles live data. Never hold a receiver open for HTTP.
+        renderFromCache(context, appWidgetManager, appWidgetIds)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -63,17 +54,23 @@ class TrainWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
+        renderFromCache(context, appWidgetManager, intArrayOf(appWidgetId))
+    }
+
+    private fun renderFromCache(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        refreshId: Int? = null,
+        forceRefresh: Boolean = false,
+    ) {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val config = WidgetPrefs.getWidgetConfig(context, appWidgetId)
-                val board = RailRepository.getInstance(context).getStationBoard(
-                    stationId = config.stationId,
-                    destinationStationId = config.destinationStationId,
-                    selectedLineCodes = config.selectedLineCodes,
-                    allowNetwork = false,
-                )
-                renderWidget(context, appWidgetManager, appWidgetId, config, board)
+                for (id in ids) {
+                    renderOffline(context, manager, id, WidgetPrefs.getWidgetConfig(context, id), refreshId != null)
+                }
+                if (refreshId != null) TrainRefreshWorker.enqueueImmediate(context, refreshId, forceRefresh)
             } finally {
                 pendingResult.finish()
             }
@@ -93,7 +90,11 @@ class TrainWidgetProvider : AppWidgetProvider() {
             ACTION_LOAD_MORE -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 WidgetPrefs.loadMoreDepartures(context, widgetId, DepartureAdapter.PAGE_SIZE)
-                manager.notifyAppWidgetViewDataChanged(widgetId, R.id.departuresContainer)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    renderFromCache(context, manager, intArrayOf(widgetId))
+                } else {
+                    manager.notifyAppWidgetViewDataChanged(widgetId, R.id.departuresContainer)
+                }
             }
 
             ACTION_TOGGLE_THEME -> {
@@ -101,17 +102,8 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 val app = context.applicationContext as TrainApplication
                 val dark = intent.getBooleanExtra(EXTRA_DARK_MODE, !WidgetPrefs.isDarkMode(app))
                 app.setDarkMode(dark)
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val ids = manager.getAppWidgetIds(ComponentName(app, TrainWidgetProvider::class.java))
-                        for (id in setOf(widgetId) + ids.toList()) {
-                            renderOffline(app, manager, id, WidgetPrefs.getWidgetConfig(app, id))
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                val ids = manager.getAppWidgetIds(ComponentName(app, TrainWidgetProvider::class.java))
+                renderFromCache(app, manager, (setOf(widgetId) + ids.toList()).toIntArray())
             }
 
             ACTION_REFRESH -> {
@@ -120,40 +112,21 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 } else {
                     manager.getAppWidgetIds(ComponentName(context, TrainWidgetProvider::class.java))
                 }
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val repo = RailRepository.getInstance(context)
-                        for ((idx, id) in ids.withIndex()) {
-                            refreshWidget(context, manager, repo, id, forceRefreshRt = idx == 0)
-                        }
-                    } catch (_: Exception) {
-                        TrainRefreshWorker.enqueueImmediate(context, widgetId, forceRefresh = true)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                renderFromCache(context, manager, ids, widgetId, intent.getBooleanExtra(EXTRA_FORCE_REFRESH, true))
             }
 
             ACTION_SELECT_LINE -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 val lineCode = intent.getStringExtra(EXTRA_LINE_CODE).orEmpty()
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val current = WidgetPrefs.getWidgetConfig(context, widgetId)
-                        val newSelection = when {
-                            lineCode.isEmpty() -> emptySet()
-                            current.selectedLineCodes == setOf(lineCode) -> emptySet()
-                            else -> setOf(lineCode)
-                        }
-                        val updated = current.copy(selectedLineCodes = newSelection)
-                        WidgetPrefs.saveWidgetConfig(context, updated)
-                        renderOffline(context, manager, widgetId, updated)
-                    } finally {
-                        pendingResult.finish()
-                    }
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val newSelection = when {
+                    lineCode.isEmpty() -> emptySet()
+                    current.selectedLineCodes == setOf(lineCode) -> emptySet()
+                    else -> setOf(lineCode)
                 }
+                val updated = current.copy(selectedLineCodes = newSelection)
+                WidgetPrefs.saveWidgetConfig(context, updated)
+                renderFromCache(context, manager, intArrayOf(widgetId))
             }
 
             ACTION_PREV_FAVOURITES, ACTION_NEXT_FAVOURITES -> {
@@ -181,79 +154,58 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 val current = WidgetPrefs.getWidgetConfig(context, widgetId)
                 val updated = when (action) {
-                    ACTION_TOGGLE_FAVOURITE -> current.toggleFavourite()
+                    ACTION_TOGGLE_FAVOURITE -> {
+                        val route = FavouriteRoute(current.stationId, current.destinationStationId ?: return)
+                        val pinned = route in current.favourites
+                        // A second tap on the same star must not undo the first tap.
+                        if (intent.getBooleanExtra(EXTRA_SAVE_FAVOURITE, !pinned) == pinned) return
+                        current.toggleFavourite(route)
+                    }
                     ACTION_SELECT_FAVOURITE -> current.selectFavourite(intent.getIntExtra(EXTRA_FAVOURITE, -1))
                     else -> current
                 }
                 if (updated != current) WidgetPrefs.saveWidgetConfig(context, updated)
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        renderOffline(context, manager, widgetId, updated)
-                    } finally {
-                        pendingResult.finish()
-                    }
+                if (action == ACTION_TOGGLE_FAVOURITE) {
+                    val views = RemoteViews(context.packageName, WidgetTheme(context).layout)
+                    bindFavouriteStar(views, context, widgetId, pinned = updated.favourites.size > current.favourites.size)
+                    manager.partiallyUpdateAppWidget(widgetId, views)
                 }
+                renderFromCache(context, manager, intArrayOf(widgetId))
             }
 
             ACTION_REVERSE_DIRECTION -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val current = WidgetPrefs.getWidgetConfig(context, widgetId)
-                        val destId = current.destinationStationId
-                        if (!destId.isNullOrEmpty() && destId != current.stationId) {
-                            val updated = current.copy(
-                                stationId = destId,
-                                destinationStationId = current.stationId,
-                                // Clear line filter on reverse because opposite-direction
-                                // services often carry different line codes in Brisbane Rail.
-                                selectedLineCodes = emptySet(),
-                                linePage = 0,
-                            )
-                            WidgetPrefs.saveWidgetConfig(context, updated)
-                            val repo = RailRepository.getInstance(context)
-                            refreshWidget(context, manager, repo, widgetId, forceRefreshRt = false)
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val destId = current.destinationStationId ?: return
+                val updated = current.copy(
+                    stationId = destId,
+                    destinationStationId = current.stationId,
+                    // Opposite-direction services can carry different line codes.
+                    selectedLineCodes = emptySet(),
+                    linePage = 0,
+                )
+                WidgetPrefs.saveWidgetConfig(context, updated)
+                renderFromCache(context, manager, intArrayOf(widgetId), widgetId)
             }
 
             ACTION_CLEAR_DESTINATION -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val current = WidgetPrefs.getWidgetConfig(context, widgetId)
-                        val updated = current.copy(
-                            destinationStationId = null,
-                            linePage = 0,
-                        )
-                        WidgetPrefs.saveWidgetConfig(context, updated)
-                        renderOffline(context, manager, widgetId, updated)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val updated = current.copy(
+                    destinationStationId = null,
+                    linePage = 0,
+                )
+                WidgetPrefs.saveWidgetConfig(context, updated)
+                renderFromCache(context, manager, intArrayOf(widgetId))
             }
 
             ACTION_LINE_PAGE -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 val delta = intent.getIntExtra(EXTRA_PAGE_DELTA, 0)
-                val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                    try {
-                        val current = WidgetPrefs.getWidgetConfig(context, widgetId)
-                        val updated = current.copy(linePage = (current.linePage + delta).coerceAtLeast(0))
-                        WidgetPrefs.saveWidgetConfig(context, updated)
-                        renderOffline(context, manager, widgetId, updated)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                val current = WidgetPrefs.getWidgetConfig(context, widgetId)
+                val updated = current.copy(linePage = (current.linePage + delta).coerceAtLeast(0))
+                WidgetPrefs.saveWidgetConfig(context, updated)
+                renderFromCache(context, manager, intArrayOf(widgetId))
             }
         }
     }
@@ -275,6 +227,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val EXTRA_FORCE_REFRESH = "extra_force_refresh"
         private const val EXTRA_DARK_MODE = "extra_dark_mode"
         private const val ACTION_TOGGLE_THEME = "com.brisbane.trainwidget.TOGGLE_THEME"
         private const val ACTION_LOAD_MORE = "com.brisbane.trainwidget.LOAD_MORE"
@@ -283,6 +236,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
         private const val ACTION_PREV_FAVOURITES = "com.brisbane.trainwidget.PREV_FAVOURITES"
         private const val ACTION_NEXT_FAVOURITES = "com.brisbane.trainwidget.NEXT_FAVOURITES"
         private const val ACTION_SELECT_FAVOURITE = "com.brisbane.trainwidget.SELECT_FAVOURITE"
+        private const val EXTRA_SAVE_FAVOURITE = "extra_save_favourite"
         private const val EXTRA_FAVOURITE = "extra_favourite"
         const val ACTION_REFRESH = "com.brisbane.trainwidget.ACTION_REFRESH"
         const val ACTION_SELECT_LINE = "com.brisbane.trainwidget.ACTION_SELECT_LINE"
@@ -298,6 +252,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             appWidgetId: Int,
             config: WidgetConfig,
+            isLoading: Boolean = false,
         ) {
             val board = RailRepository.getInstance(context).getStationBoard(
                 stationId = config.stationId,
@@ -305,41 +260,16 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 selectedLineCodes = config.selectedLineCodes,
                 allowNetwork = false,
             )
-            renderWidget(context, manager, appWidgetId, config, board, isLoading = false)
-        }
-
-        private suspend fun refreshWidget(
-            context: Context,
-            manager: AppWidgetManager,
-            repo: RailRepository,
-            appWidgetId: Int,
-            forceRefreshRt: Boolean,
-        ) {
-            val config = WidgetPrefs.getWidgetConfig(context, appWidgetId)
-            val offlineBoard = repo.getStationBoard(
-                stationId = config.stationId,
-                destinationStationId = config.destinationStationId,
-                selectedLineCodes = config.selectedLineCodes,
-                allowNetwork = false,
-            )
-            renderWidget(context, manager, appWidgetId, config, offlineBoard, isLoading = true)
-
-            val liveBoard = repo.getStationBoard(
-                stationId = config.stationId,
-                destinationStationId = config.destinationStationId,
-                selectedLineCodes = config.selectedLineCodes,
-                forceRefreshRt = forceRefreshRt,
-                allowNetwork = true,
-            )
-            renderWidget(context, manager, appWidgetId, config, liveBoard, isLoading = false)
+            renderWidget(context, manager, appWidgetId, config, board, isLoading)
         }
 
         fun updateSingleWidget(context: Context, appWidgetId: Int, forceRefresh: Boolean = false) {
-            val manager = AppWidgetManager.getInstance(context)
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                val repo = RailRepository.getInstance(context)
-                refreshWidget(context, manager, repo, appWidgetId, forceRefreshRt = forceRefresh)
-            }
+            context.sendBroadcast(Intent(context, TrainWidgetProvider::class.java).apply {
+                action = ACTION_REFRESH
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                putExtra(EXTRA_FORCE_REFRESH, forceRefresh)
+            })
         }
 
         fun updateAllWidgets(context: Context, forceRefresh: Boolean = false, allowNetwork: Boolean = true) {
@@ -403,12 +333,12 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 else -> 2 * chipsPerRow
             }
 
+            var renderedPage = config.linePage
             val views = RemoteViews(context.packageName, theme.layout)
             theme.applyTo(views)
             views.setOnClickPendingIntent(
                 R.id.btnWidgetTheme,
                 broadcastPending(context, appWidgetId * 100 + if (theme.dark) 18 else 17, ACTION_TOGGLE_THEME, appWidgetId) {
-                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     putExtra(EXTRA_DARK_MODE, !theme.dark)
                 },
             )
@@ -472,15 +402,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
 
             val pinned = destStation != null && FavouriteRoute(board.station.id, destStation.id) in config.favourites
             views.setViewVisibility(R.id.btnFavourite, if (destStation != null) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.btnFavourite, if (pinned) "★" else "☆")
-            views.setContentDescription(
-                R.id.btnFavourite,
-                context.getString(if (pinned) R.string.remove_favourite else R.string.add_favourite),
-            )
-            views.setOnClickPendingIntent(
-                R.id.btnFavourite,
-                broadcastPending(context, appWidgetId * 100 + 10, ACTION_TOGGLE_FAVOURITE, appWidgetId),
-            )
+            bindFavouriteStar(views, context, appWidgetId, pinned)
             bindFavourites(views, theme, config)
             if (WidgetPrefs.getWidgetConfig(context, appWidgetId) != config) return
 
@@ -566,9 +488,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
                     pageSize = maxLinesPerPage,
                     requestedPage = config.linePage,
                 )
-                if (safePage != config.linePage) {
-                    WidgetPrefs.saveWidgetConfig(context, config.copy(linePage = safePage))
-                }
+                renderedPage = safePage
 
                 if (totalPages > 1) {
                     views.setViewVisibility(R.id.linePagerContainer, View.VISIBLE)
@@ -639,11 +559,25 @@ class TrainWidgetProvider : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.tvDeparturesHeader, depHeading)
 
-            val listIntent = Intent(context, DepartureListService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                data = Uri.parse("widget://departures/$appWidgetId/${theme.dark}")
+            // Deliver the rows with the header so a deferred service callback cannot split the update.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val page = DeparturePage().apply {
+                    items = board.departures
+                    limit = resolveMaxDepartures(minHeightDp) + WidgetPrefs.extraDepartures(context, appWidgetId)
+                }
+                val rows = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2)
+                repeat(page.rowCount) { position ->
+                    val row = page.widgetRow(theme, position, destStation != null)
+                    if (row != null) rows.addItem(position.toLong(), row)
+                }
+                views.setRemoteAdapter(R.id.departuresContainer, rows.build())
+            } else {
+                val listIntent = Intent(context, DepartureListService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    data = Uri.parse("widget://departures/$appWidgetId/${theme.dark}")
+                }
+                views.setRemoteAdapter(R.id.departuresContainer, listIntent)
             }
-            views.setRemoteAdapter(R.id.departuresContainer, listIntent)
             views.setPendingIntentTemplate(
                 R.id.departuresContainer,
                 broadcastPending(context, appWidgetId * 100 + 16, ACTION_LOAD_MORE, appWidgetId),
@@ -685,8 +619,27 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 alarm.set(AlarmManager.RTC, nextLeave * 1000, rollover)
             }
             if (theme.dark != WidgetPrefs.isDarkMode(context)) return
+            if (WidgetPrefs.getWidgetConfig(context, appWidgetId) != config) return
+            if (renderedPage != config.linePage) WidgetPrefs.saveLinePage(context, appWidgetId, renderedPage)
             appWidgetManager.updateAppWidget(appWidgetId, views)
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.departuresContainer)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.departuresContainer)
+            }
+        }
+
+        private fun bindFavouriteStar(views: RemoteViews, context: Context, id: Int, pinned: Boolean) {
+            views.setTextViewText(R.id.btnFavourite, if (pinned) "★" else "☆")
+            views.setContentDescription(
+                R.id.btnFavourite,
+                context.getString(if (pinned) R.string.remove_favourite else R.string.add_favourite),
+            )
+            val requestCode = id * 100 + if (pinned) 19 else 10
+            views.setOnClickPendingIntent(
+                R.id.btnFavourite,
+                broadcastPending(context, requestCode, ACTION_TOGGLE_FAVOURITE, id) {
+                    putExtra(EXTRA_SAVE_FAVOURITE, !pinned)
+                },
+            )
         }
 
         private suspend fun bindFavourites(views: RemoteViews, theme: WidgetTheme, config: WidgetConfig) {
@@ -743,6 +696,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
         ): PendingIntent {
             val intent = Intent(context, TrainWidgetProvider::class.java).apply {
                 this.action = action
+                if (action != ACTION_LEAVE_TIME) addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 extras?.invoke(this)
             }

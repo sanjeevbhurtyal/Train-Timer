@@ -77,6 +77,10 @@ object WidgetPrefs {
         prefs(context).edit().putInt(extraDeparturesKey(id), extraDepartures(context, id) + count).apply()
     }
 
+    fun saveLinePage(context: Context, id: Int, page: Int) {
+        prefs(context).edit().putInt(linePageKey(id), page).apply()
+    }
+
     fun saveWidgetConfig(context: Context, config: WidgetConfig) {
         val previous = getWidgetConfig(context, config.appWidgetId)
         val cleanDest = config.destinationStationId?.takeIf { it.isNotEmpty() && it != config.stationId }

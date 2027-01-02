@@ -50,17 +50,19 @@ class DepartureListService : RemoteViewsService() {
             override fun hasStableIds() = false
             override fun getItemId(position: Int) = position.toLong()
 
-            override fun getViewAt(position: Int): RemoteViews? {
-                if (page.isFooter(position)) {
-                    return RemoteViews(packageName, R.layout.widget_load_more).apply {
-                        setTextColor(R.id.btnLoadMore, theme.accent)
-                        setInt(R.id.btnLoadMore, "setBackgroundResource", theme.selected)
-                        setOnClickFillInIntent(R.id.btnLoadMore, Intent())
-                    }
-                }
-                val departure = page.items.getOrNull(position) ?: return null
-                return TrainWidgetProvider.buildDepartureRowView(theme, departure, position > 0, hasDestination)
-            }
+            override fun getViewAt(position: Int) = page.widgetRow(theme, position, hasDestination)
         }
     }
+}
+
+internal fun DeparturePage.widgetRow(theme: WidgetTheme, position: Int, hasDestination: Boolean): RemoteViews? {
+    if (isFooter(position)) {
+        return RemoteViews(theme.context.packageName, R.layout.widget_load_more).apply {
+            setTextColor(R.id.btnLoadMore, theme.accent)
+            setInt(R.id.btnLoadMore, "setBackgroundResource", theme.selected)
+            setOnClickFillInIntent(R.id.btnLoadMore, Intent())
+        }
+    }
+    val departure = items.getOrNull(position) ?: return null
+    return TrainWidgetProvider.buildDepartureRowView(theme, departure, position > 0, hasDestination)
 }
