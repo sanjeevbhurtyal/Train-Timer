@@ -10,6 +10,8 @@
     <string name="next_by_line">Next by line</string>
     <string name="lines_filter_header">Lines</string>
     <string name="all_lines_short">All</string>
+    <string name="reset_departures">Reset</string>
+    <string name="load_previous">Load Previous</string>
     <string name="load_more">Load More</string>
     <string name="upcoming_departures">Upcoming departures</string>
     <string name="dark_mode">Dark mode</string>

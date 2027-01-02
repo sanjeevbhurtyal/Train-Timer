@@ -88,7 +88,9 @@ data class Departure(
 ) {
     fun minutesLabel(): String = when {
         isCancelled -> "Canc"
-        minutesAway <= 0 -> "Due"
+        minutesAway <= -60 -> "${-minutesAway / 60}h ${-minutesAway % 60}m ago"
+        minutesAway < 0 -> "${-minutesAway} min ago"
+        minutesAway == 0 -> "Due"
         minutesAway < 60 -> "$minutesAway min"
         else -> {
             val h = minutesAway / 60
@@ -128,6 +130,7 @@ data class StationBoard(
     val lineSummaries: List<LineNextSummary>,
     val departures: List<Departure>,
     val availableLines: List<RailLineOption>,
+    val previousDepartures: List<Departure> = emptyList(),
 ) {
     fun nextReachableTrain(travelMinutes: Int, nowEpochSec: Long): Departure? {
         if (travelMinutes <= 0) return null

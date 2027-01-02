@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private val adapter = DepartureAdapter()
+    private val adapter = DepartureAdapter { binding.btnResetDepartures.visibility = View.VISIBLE }
     private var boardJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -83,7 +83,12 @@ class MainActivity : AppCompatActivity() {
             TrainWidgetProvider.updateAllWidgets(applicationContext, allowNetwork = false)
         }
 
-        adapter.limit = savedInstanceState?.getInt(STATE_LIMIT) ?: DepartureAdapter.PAGE_SIZE
+        adapter.previousLimit = savedInstanceState?.getInt(STATE_PREVIOUS_LIMIT) ?: 0
+        adapter.limit = savedInstanceState?.getInt(STATE_LIMIT) ?: DeparturePage.DEFAULT_LIMIT
+        if (adapter.previousLimit > 0 || adapter.limit > DeparturePage.DEFAULT_LIMIT) {
+            binding.btnResetDepartures.visibility = View.VISIBLE
+        }
+        binding.btnResetDepartures.setOnClickListener { resetDepartures() }
         adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         binding.rvDepartures.layoutManager = LinearLayoutManager(this)
         binding.rvDepartures.adapter = adapter
@@ -138,6 +143,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_LIMIT, adapter.limit)
+        outState.putInt(STATE_PREVIOUS_LIMIT, adapter.previousLimit)
         outState.putString(EXTRA_STATION_ID, currentStationId)
         outState.putString(EXTRA_DEST_STATION_ID, destinationStationId)
         outState.putString(EXTRA_LINE_CODE, selectedLineFilter)
@@ -173,12 +179,17 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    private fun resetDepartures() {
+        adapter.reset()
+        binding.btnResetDepartures.visibility = View.GONE
+        binding.rvDepartures.scrollToPosition(0)
+    }
+
     private fun loadBoard(forceRefreshRt: Boolean, silent: Boolean, resetPage: Boolean = true) {
         boardJob?.cancel()
         if (resetPage) {
             renderFavourites()
-            adapter.limit = DepartureAdapter.PAGE_SIZE
-            binding.rvDepartures.scrollToPosition(0)
+            resetDepartures()
         }
         if (!silent) binding.swipeRefresh.isRefreshing = true
         boardJob = lifecycleScope.launch {
@@ -251,8 +262,8 @@ class MainActivity : AppCompatActivity() {
             binding.mainLineSummaryContainer.addView(buildLineCard(summary))
         }
 
-        adapter.submitList(board.departures)
-        if (board.departures.isEmpty()) {
+        adapter.submitList(board.departures, board.previousDepartures)
+        if (board.departures.isEmpty() && board.previousDepartures.isEmpty()) {
             binding.tvMainEmpty.text = getString(
                 if (dest != null) R.string.no_direct_departures else R.string.no_departures
             )
@@ -460,6 +471,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val STATE_LIMIT = "departure_limit"
+        private const val STATE_PREVIOUS_LIMIT = "previous_departure_limit"
         const val EXTRA_STATION_ID = "extra_station_id"
         const val EXTRA_DEST_STATION_ID = "extra_dest_station_id"
         const val EXTRA_LINE_CODE = "extra_line_code"

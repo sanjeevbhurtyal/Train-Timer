@@ -5,6 +5,5 @@
     android:layout_height="36dp"
     android:gravity="center"
     android:text="@string/load_more"
-    android:textColor="@color/eucalyptus"
-    android:textSize="12sp"
-    android:textStyle="bold" />
+    android:textColor="@color/text_tertiary"
+    android:textSize="12sp" />

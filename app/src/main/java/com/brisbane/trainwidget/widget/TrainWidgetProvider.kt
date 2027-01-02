@@ -87,14 +87,16 @@ class TrainWidgetProvider : AppWidgetProvider() {
         val manager = AppWidgetManager.getInstance(context)
 
         when (action) {
-            ACTION_LOAD_MORE -> {
+            ACTION_LOAD_MORE, ACTION_RESET_DEPARTURES -> {
                 if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
-                WidgetPrefs.loadMoreDepartures(context, widgetId, DepartureAdapter.PAGE_SIZE)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    renderFromCache(context, manager, intArrayOf(widgetId))
+                if (action == ACTION_RESET_DEPARTURES) {
+                    WidgetPrefs.resetDepartures(context, widgetId)
+                } else if (intent.getBooleanExtra(EXTRA_PREVIOUS, false)) {
+                    WidgetPrefs.loadPreviousDepartures(context, widgetId, DeparturePage.PREVIOUS_PAGE_SIZE)
                 } else {
-                    manager.notifyAppWidgetViewDataChanged(widgetId, R.id.departuresContainer)
+                    WidgetPrefs.loadMoreDepartures(context, widgetId, DepartureAdapter.PAGE_SIZE)
                 }
+                renderFromCache(context, manager, intArrayOf(widgetId))
             }
 
             ACTION_TOGGLE_THEME -> {
@@ -230,6 +232,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
         private const val EXTRA_FORCE_REFRESH = "extra_force_refresh"
         private const val EXTRA_DARK_MODE = "extra_dark_mode"
         private const val ACTION_TOGGLE_THEME = "com.brisbane.trainwidget.TOGGLE_THEME"
+        private const val ACTION_RESET_DEPARTURES = "com.brisbane.trainwidget.RESET_DEPARTURES"
         private const val ACTION_LOAD_MORE = "com.brisbane.trainwidget.LOAD_MORE"
         private const val ACTION_LEAVE_TIME = "com.brisbane.trainwidget.LEAVE_TIME"
         private const val ACTION_TOGGLE_FAVOURITE = "com.brisbane.trainwidget.TOGGLE_FAVOURITE"
@@ -245,6 +248,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
         const val ACTION_LINE_PAGE = "com.brisbane.trainwidget.ACTION_LINE_PAGE"
 
         const val EXTRA_LINE_CODE = "extra_line_code"
+        internal const val EXTRA_PREVIOUS = "extra_previous"
         const val EXTRA_PAGE_DELTA = "extra_page_delta"
 
         private suspend fun renderOffline(
@@ -297,12 +301,6 @@ class TrainWidgetProvider : AppWidgetProvider() {
             val totalPages = ((totalItems - 1) / pageSize) + 1
             val safePage = requestedPage.coerceIn(0, totalPages - 1)
             return safePage to totalPages
-        }
-
-        internal fun resolveMaxDepartures(minHeightDp: Int): Int = when {
-            minHeightDp >= 380 -> 6
-            minHeightDp >= 320 -> 5
-            else -> 4
         }
 
         suspend fun renderWidget(
@@ -558,13 +556,16 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 else -> context.getString(R.string.upcoming_departures)
             }
             views.setTextViewText(R.id.tvDeparturesHeader, depHeading)
+            val page = DeparturePage().apply { setBoard(context, appWidgetId, board) }
+            views.setViewVisibility(R.id.btnResetDepartures, if (page.isExpanded) View.VISIBLE else View.GONE)
+            views.setTextColor(R.id.btnResetDepartures, theme.tertiary)
+            views.setOnClickPendingIntent(
+                R.id.btnResetDepartures,
+                broadcastPending(context, appWidgetId * 100 + 26, ACTION_RESET_DEPARTURES, appWidgetId),
+            )
 
             // Deliver the rows with the header so a deferred service callback cannot split the update.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val page = DeparturePage().apply {
-                    items = board.departures
-                    limit = resolveMaxDepartures(minHeightDp) + WidgetPrefs.extraDepartures(context, appWidgetId)
-                }
                 val rows = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2)
                 repeat(page.rowCount) { position ->
                     val row = page.widgetRow(theme, position, destStation != null)
@@ -578,6 +579,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 }
                 views.setRemoteAdapter(R.id.departuresContainer, listIntent)
             }
+            if (!page.isExpanded) views.setScrollPosition(R.id.departuresContainer, 0)
             views.setPendingIntentTemplate(
                 R.id.departuresContainer,
                 broadcastPending(context, appWidgetId * 100 + 16, ACTION_LOAD_MORE, appWidgetId),
@@ -700,12 +702,13 @@ class TrainWidgetProvider : AppWidgetProvider() {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 extras?.invoke(this)
             }
-            return PendingIntent.getBroadcast(
-                context,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            // Only the explicit list template needs the row's paging direction filled in by the host.
+            val mutability = when {
+                action != ACTION_LOAD_MORE -> PendingIntent.FLAG_IMMUTABLE
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> PendingIntent.FLAG_MUTABLE
+                else -> 0
+            }
+            return PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutability)
         }
 
         private fun buildLineChipView(
@@ -798,7 +801,7 @@ class TrainWidgetProvider : AppWidgetProvider() {
             row.setTextViewText(R.id.tvMinutesAway, dep.minutesLabel())
             val minsColor = when {
                 dep.isCancelled -> theme.cancelled
-                dep.minutesAway <= 2 -> theme.accent
+                dep.minutesAway in 0..2 -> theme.accent
                 dep.isLive && dep.delaySeconds >= 180 -> theme.late
                 else -> theme.primary
             }

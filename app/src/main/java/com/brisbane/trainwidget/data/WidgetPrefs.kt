@@ -77,6 +77,19 @@ object WidgetPrefs {
         prefs(context).edit().putInt(extraDeparturesKey(id), extraDepartures(context, id) + count).apply()
     }
 
+    fun previousDepartures(context: Context, id: Int): Int = prefs(context).getInt(previousDeparturesKey(id), 0)
+
+    fun loadPreviousDepartures(context: Context, id: Int, count: Int) {
+        prefs(context).edit().putInt(previousDeparturesKey(id), previousDepartures(context, id) + count).apply()
+    }
+
+    fun resetDepartures(context: Context, id: Int) {
+        prefs(context).edit()
+            .remove(extraDeparturesKey(id))
+            .remove(previousDeparturesKey(id))
+            .apply()
+    }
+
     fun saveLinePage(context: Context, id: Int, page: Int) {
         prefs(context).edit().putInt(linePageKey(id), page).apply()
     }
@@ -90,6 +103,7 @@ object WidgetPrefs {
                     previous.selectedLineCodes != config.selectedLineCodes
                 ) {
                     remove(extraDeparturesKey(config.appWidgetId))
+                    remove(previousDeparturesKey(config.appWidgetId))
                 }
             }
             .putInt(favouritePageKey(config.appWidgetId), config.favouritePage)
@@ -107,6 +121,7 @@ object WidgetPrefs {
     fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
         prefs(context).edit()
             .remove(extraDeparturesKey(appWidgetId))
+            .remove(previousDeparturesKey(appWidgetId))
             .remove(favouritePageKey(appWidgetId))
             .remove(favouritesKey(appWidgetId))
             .remove(walkKey(appWidgetId))
@@ -121,6 +136,7 @@ object WidgetPrefs {
 
     private fun walkKey(id: Int) = "widget_${id}_travel_minutes" // Keep the original travel time.
     private fun carKey(id: Int) = "widget_${id}_car_minutes"
+    private fun previousDeparturesKey(id: Int) = "widget_${id}_previous_departures"
     private fun extraDeparturesKey(id: Int) = "widget_${id}_extra_departures"
     private fun favouritePageKey(id: Int) = "widget_${id}_favourite_page"
     private fun favouritesKey(id: Int) = "widget_${id}_favourites"

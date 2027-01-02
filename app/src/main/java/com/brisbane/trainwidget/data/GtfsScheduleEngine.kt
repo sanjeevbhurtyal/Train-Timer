@@ -97,6 +97,7 @@ object GtfsScheduleEngine {
     ): StationBoard {
         val nowBrisbane = Instant.ofEpochSecond(nowEpochSec).atZone(BRISBANE_ZONE)
         val today = nowBrisbane.toLocalDate()
+        val historyStartEpoch = nowEpochSec - 24 * 3600L
         val windowEndEpoch = nowEpochSec + windowHours * 3600L
         val graceEpoch = nowEpochSec - 30L // keep trains that just reached 0m briefly
 
@@ -149,8 +150,8 @@ object GtfsScheduleEngine {
         val matchedRtTrips = mutableSetOf<String>()
         val availableLineMap = linkedMapOf<String, RailLineOption>()
 
-        // Evaluate yesterday (catches GTFS 24:xx+ overnight trips), today, and tomorrow
-        for (dayOffset in -1L..1L) {
+        // Yesterday's early trains can be stored as 24:xx on the preceding service day.
+        for (dayOffset in -2L..1L) {
             val serviceDate = today.plusDays(dayOffset)
             val serviceMidnightEpoch = serviceDate.atStartOfDay(BRISBANE_ZONE).toEpochSecond()
             val activeServices = activeServiceIndicesForDate(meta, serviceDate)
@@ -158,7 +159,7 @@ object GtfsScheduleEngine {
             for (stop in scheduledStops) {
                 val schedEpoch = serviceMidnightEpoch + stop.departureSeconds
                 // Skip anything far outside our display window before looking up trips
-                if (schedEpoch < graceEpoch - 3600L || schedEpoch > windowEndEpoch + 1800L) continue
+                if (schedEpoch < historyStartEpoch - 3600L || schedEpoch > windowEndEpoch + 1800L) continue
 
                 val trip = trips.getOrNull(stop.tripIndex) ?: continue
                 if (trip.serviceIndex !in activeServices) continue
@@ -213,7 +214,7 @@ object GtfsScheduleEngine {
                     }
                 }
 
-                if (predictedEpoch < graceEpoch || predictedEpoch > windowEndEpoch) continue
+                if (predictedEpoch < historyStartEpoch || predictedEpoch > windowEndEpoch) continue
                 // Skip cancelled terminus arrivals (when RT says departure=null and arrival only at final stop)
                 if (rtMatch != null && !isCancelled) {
                     val stu = rtMatch.second
@@ -261,7 +262,7 @@ object GtfsScheduleEngine {
                 if (tripId in matchedRtTrips) continue
                 val (tu, stu) = pair
                 val depTime = stu.departure?.timeEpochSec ?: continue
-                if (depTime < graceEpoch || depTime > windowEndEpoch) continue
+                if (depTime < historyStartEpoch || depTime > windowEndEpoch) continue
 
                 val staticTripIdx = tripIndexById[tripId]
                 val staticTrip = staticTripIdx?.let { trips.getOrNull(it) }
@@ -320,7 +321,7 @@ object GtfsScheduleEngine {
         // serving this station (or origin → destination pair).
         val byLine = linkedMapOf<String, MutableList<Departure>>()
         for (dep in allSorted) {
-            if (dep.isCancelled) continue
+            if (dep.isCancelled || dep.predictedEpochSec < graceEpoch) continue
             val list = byLine.getOrPut(dep.lineCode) { mutableListOf() }
             if (list.size < 2) list.add(dep)
         }
@@ -344,6 +345,7 @@ object GtfsScheduleEngine {
             allSorted.filter { it.lineCode in selectedLineCodes }
         }
 
+        val (previous, upcoming) = filtered.partition { it.predictedEpochSec < graceEpoch }
         val anyLiveAtAll = rtFeed != null && rtFeed.railTripUpdates.isNotEmpty()
         return StationBoard(
             station = station,
@@ -353,13 +355,15 @@ object GtfsScheduleEngine {
             feedTimestampEpochSec = rtFeed?.timestampEpochSec?.takeIf { it > 0L },
             statusMessage = statusMessage,
             lineSummaries = lineSummaries,
-            departures = filtered,
+            departures = upcoming,
+            previousDepartures = previous,
             availableLines = availableLineMap.values.sortedBy { it.lineName },
         )
     }
 
     fun computeMinutesAway(predictedEpochSec: Long, nowEpochSec: Long): Int {
         val diff = predictedEpochSec - nowEpochSec
+        if (diff < -30L) return (diff / 60).toInt().coerceAtMost(-1)
         if (diff <= 30L) return 0
         return ceil(diff / 60.0).toInt().coerceAtLeast(0)
     }

@@ -1,11 +1,13 @@
 package com.brisbane.trainwidget.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.brisbane.trainwidget.R
 import com.brisbane.trainwidget.data.RailRepository
+import com.brisbane.trainwidget.data.StationBoard
 import com.brisbane.trainwidget.data.WidgetPrefs
 import com.brisbane.trainwidget.ui.DeparturePage
 import kotlinx.coroutines.runBlocking
@@ -36,11 +38,7 @@ class DepartureListService : RemoteViewsService() {
                         allowNetwork = false,
                     )
                 }
-                val options = AppWidgetManager.getInstance(applicationContext).getAppWidgetOptions(id)
-                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)
-                page.limit = TrainWidgetProvider.resolveMaxDepartures(height) +
-                    WidgetPrefs.extraDepartures(applicationContext, id)
-                page.items = board.departures
+                page.setBoard(applicationContext, id, board)
                 hasDestination = board.destinationStation != null
             }
 
@@ -55,14 +53,23 @@ class DepartureListService : RemoteViewsService() {
     }
 }
 
+internal fun DeparturePage.setBoard(context: Context, id: Int, board: StationBoard) {
+    limit = DeparturePage.DEFAULT_LIMIT + WidgetPrefs.extraDepartures(context, id)
+    previousLimit = WidgetPrefs.previousDepartures(context, id)
+    previous = board.previousDepartures
+    items = board.departures
+}
+
 internal fun DeparturePage.widgetRow(theme: WidgetTheme, position: Int, hasDestination: Boolean): RemoteViews? {
-    if (isFooter(position)) {
+    val earlier = isHeader(position)
+    if (earlier || isFooter(position)) {
         return RemoteViews(theme.context.packageName, R.layout.widget_load_more).apply {
-            setTextColor(R.id.btnLoadMore, theme.accent)
-            setInt(R.id.btnLoadMore, "setBackgroundResource", theme.selected)
-            setOnClickFillInIntent(R.id.btnLoadMore, Intent())
+            val label = if (earlier) R.string.load_previous else R.string.load_more
+            setTextViewText(R.id.btnLoadMore, theme.context.getString(label))
+            setTextColor(R.id.btnLoadMore, theme.tertiary)
+            setOnClickFillInIntent(R.id.btnLoadMore, Intent().putExtra(TrainWidgetProvider.EXTRA_PREVIOUS, earlier))
         }
     }
-    val departure = items.getOrNull(position) ?: return null
+    val departure = departureAt(position) ?: return null
     return TrainWidgetProvider.buildDepartureRowView(theme, departure, position > 0, hasDestination)
 }

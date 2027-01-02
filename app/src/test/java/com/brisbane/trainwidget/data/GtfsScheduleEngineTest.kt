@@ -135,6 +135,51 @@ class GtfsScheduleEngineTest {
     }
 
     @Test
+    fun earlierServicesRespectTheLineAndDestinationWithoutChangingUpcomingTrains() {
+        val meta = sampleMeta()
+        val now = LocalDateTime.of(2026, 12, 21, 0, 10)
+            .atZone(GtfsScheduleEngine.BRISBANE_ZONE).toEpochSecond()
+        val trips = listOf(
+            RailTrip("yesterday", 0, 0, 0, "Cleveland"),
+            RailTrip("overnight", 0, 0, 0, "Cleveland"),
+            RailTrip("otherLine", 1, 1, 0, "Cleveland"),
+            RailTrip("otherDestination", 0, 1, 0, "Milton"),
+            RailTrip("due", 0, 1, 0, "Cleveland"),
+            RailTrip("next", 0, 1, 0, "Cleveland"),
+        )
+        val stops = listOf(23 * 3600, 24 * 3600 + 300, 360, 420, 570, 900)
+            .mapIndexed { index, seconds -> ScheduledStop(seconds, index, 1) }
+        val board = GtfsScheduleEngine.buildStationBoard(
+            meta.stations.first(), 0, meta, trips, emptyMap(), stops, null, now,
+            selectedLineCodes = setOf("CL"),
+            destinationStation = Station("dest", "Cleveland", "Cleveland", 0.0, 0.0),
+        )
+
+        assertEquals(listOf("yesterday", "overnight"), board.previousDepartures.map { it.tripId })
+        assertEquals("5 min ago", board.previousDepartures.last().minutesLabel())
+        assertEquals(listOf("due", "next"), board.departures.map { it.tripId })
+        assertEquals("due", board.lineSummaries.single().nextDeparture.tripId)
+        assertEquals("next", board.nextReachableTrain(1, now)?.tripId)
+    }
+
+    @Test
+    fun historyIncludesYesterdayMorningEvenWhenTheTripStartedTwoDaysAgo() {
+        val meta = sampleMeta()
+        val now = LocalDateTime.of(2026, 12, 22, 0, 10)
+            .atZone(GtfsScheduleEngine.BRISBANE_ZONE).toEpochSecond()
+        val board = GtfsScheduleEngine.buildStationBoard(
+            meta.stations.first(), 0, meta,
+            trips = listOf(RailTrip("sundayNight", 0, 0, 0, "Cleveland")),
+            tripIndexById = emptyMap(),
+            scheduledStops = listOf(ScheduledStop(24 * 3600 + 15 * 60, 0, 1)),
+            rtFeed = null,
+            nowEpochSec = now,
+        )
+        assertEquals(now - 24 * 3600 + 300, board.previousDepartures.single().predictedEpochSec)
+        assertTrue(board.departures.isEmpty())
+    }
+
+    @Test
     fun fallsBackOutsideBundledCalendarDateRange() {
         val meta = sampleMeta()
         val futureMonday = LocalDate.of(2027, 6, 7) // outside 2026-12 window
@@ -301,12 +346,7 @@ class GtfsScheduleEngineTest {
     }
 
     @Test
-    fun widgetAlwaysShowsAtLeastFourDeparturesAndClampsLinePages() {
-        assertEquals(4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(160))
-        assertEquals(4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(240))
-        assertEquals(5, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(330))
-        assertEquals(6, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveMaxDepartures(400))
-
+    fun widgetClampsLinePages() {
         assertEquals(0 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, -1))
         assertEquals(2 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, 2))
         assertEquals(3 to 4, com.brisbane.trainwidget.widget.TrainWidgetProvider.resolveLinePage(15, 4, 99))

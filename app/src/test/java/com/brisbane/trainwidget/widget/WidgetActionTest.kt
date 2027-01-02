@@ -31,6 +31,40 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class WidgetActionTest {
     @Test
+    fun resetClearsBothPagingDirectionsOnlyForTheTappedWidget() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = AppWidgetManager.getInstance(context)
+        val host = shadowOf(manager)
+        val id = host.createWidget(AppWidgetProvider::class.java, WidgetTheme(context).layout)
+        AppWidgetHostView(context).addView(host.getViewFor(id))
+        val from = Station("place_censta", "Central", "Central", 0.0, 0.0)
+        val config = WidgetConfig(id, from.id, "place_romsta", setOf("CL"))
+        WidgetPrefs.saveWidgetConfig(context, config)
+        WidgetPrefs.loadPreviousDepartures(context, id, 4)
+        WidgetPrefs.loadMoreDepartures(context, id, 10)
+        WidgetPrefs.loadPreviousDepartures(context, id + 1, 8)
+        val board = StationBoard(from, null, 0L, false, null, null, emptyList(), emptyList(), emptyList())
+        runBlocking { TrainWidgetProvider.renderWidget(context, manager, id, config, board) }
+
+        fun reset() = host.getViewFor(id).findViewById<View>(R.id.btnResetDepartures)
+        assertEquals(View.VISIBLE, reset().visibility)
+        assertTrue(reset().performClick())
+        val main = shadowOf(Looper.getMainLooper())
+        runBlocking {
+            withTimeout(10_000) {
+                while (reset().visibility != View.GONE) {
+                    main.idle()
+                    delay(20)
+                }
+            }
+        }
+        assertEquals(0, WidgetPrefs.previousDepartures(context, id))
+        assertEquals(0, WidgetPrefs.extraDepartures(context, id))
+        assertEquals(8, WidgetPrefs.previousDepartures(context, id + 1))
+        assertEquals(config, WidgetPrefs.getWidgetConfig(context, id))
+    }
+
+    @Test
     fun clearDestinationUpdatesTheDisplayedRouteOnOneTapDuringRefresh() {
         val context = RuntimeEnvironment.getApplication()
         val manager = AppWidgetManager.getInstance(context)
